@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -12,6 +14,12 @@ from fastapi.responses import JSONResponse
 from app.api.v1.backtest import router as backtest_router
 from app.api.v1.data import router as data_router
 from app.api.v1.health import router as health_router
+from app.api.v1.intraday import (
+    build_default_intraday_poller,
+)
+from app.api.v1.intraday import (
+    router as intraday_router,
+)
 from app.api.v1.optimize import router as optimize_router
 from app.api.v1.pnl import router as pnl_router
 from app.api.v1.portfolio import router as portfolio_router
@@ -27,9 +35,28 @@ from app.security import (
     SecurityHeadersMiddleware,
 )
 from core.settings import Settings
+from data.v2.intraday.config import IntradaySettings
 
 API_V1_PREFIX = "/api/v1"
 logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
+    """Start the isolated BETA intraday poller only when ``INTRADAY_BETA_ENABLED=true``."""
+    intraday_settings = IntradaySettings()
+    if not intraday_settings.enabled:
+        yield
+        return
+
+    poller = build_default_intraday_poller(intraday_settings)
+    application.state.intraday_poller = poller
+    poller.start()
+    try:
+        yield
+    finally:
+        await poller.stop()
+        application.state.intraday_poller = None
 
 
 def create_app() -> FastAPI:
@@ -49,6 +76,7 @@ def create_app() -> FastAPI:
         docs_url=None if is_production else "/docs",
         redoc_url=None if is_production else "/redoc",
         openapi_url=None if is_production else "/openapi.json",
+        lifespan=_lifespan,
     )
 
     @application.exception_handler(RequestValidationError)
@@ -113,6 +141,7 @@ def create_app() -> FastAPI:
     application.include_router(optimize_router, prefix=API_V1_PREFIX)
     application.include_router(backtest_router, prefix=API_V1_PREFIX)
     application.include_router(v2_router, prefix=API_V1_PREFIX)
+    application.include_router(intraday_router, prefix=API_V1_PREFIX)
     return application
 
 

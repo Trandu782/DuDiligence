@@ -5,9 +5,17 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 
 import { DataFreshnessBadge } from "@/components/DataFreshnessBadge";
+import { Badge } from "@/components/ui/Badge";
 import { BrandMark, MenuIcon, XIcon } from "@/components/ui/Icons";
+import { isIntradayBetaEnabled } from "@/lib/intraday";
 
-const links = [
+interface NavItem {
+  href: string;
+  label: string;
+  beta?: boolean;
+}
+
+const baseLinks: NavItem[] = [
   { href: "/portfolio", label: "Portfolio" },
   { href: "/pnl", label: "P&L" },
   { href: "/optimize", label: "Optimize" },
@@ -16,6 +24,10 @@ const links = [
   { href: "/rebalance", label: "Rebalance" },
   { href: "/settings", label: "Settings" },
 ];
+
+const links: NavItem[] = isIntradayBetaEnabled()
+  ? [...baseLinks, { href: "/intraday", label: "Intraday", beta: true }]
+  : baseLinks;
 
 export function Nav() {
   const pathname = usePathname();
@@ -46,13 +58,18 @@ export function Nav() {
                   <Link
                     href={link.href}
                     aria-current={active ? "page" : undefined}
-                    className={`inline-flex h-9 items-center rounded-md px-3 text-sm whitespace-nowrap transition-colors duration-150 ease-unslop focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page ${
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm whitespace-nowrap transition-colors duration-150 ease-unslop focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page ${
                       active
                         ? "bg-raised font-medium text-fg"
                         : "text-fg-secondary hover:bg-raised/60 hover:text-fg"
                     }`}
                   >
-                    {link.label}
+                    <span>{link.label}</span>
+                    {link.beta && (
+                      <Badge tone="accent" className="px-1.5 py-0.5 text-[10px] leading-none">
+                        BETA
+                      </Badge>
+                    )}
                   </Link>
                 </li>
               );
@@ -92,13 +109,18 @@ export function Nav() {
                     href={link.href}
                     onClick={() => setMobileOpen(false)}
                     aria-current={active ? "page" : undefined}
-                    className={`flex min-h-[44px] items-center rounded-lg px-3 text-sm transition-colors duration-150 ease-unslop ${
+                    className={`flex min-h-[44px] items-center justify-between rounded-lg px-3 text-sm transition-colors duration-150 ease-unslop ${
                       active
                         ? "bg-raised font-medium text-fg"
                         : "text-fg-secondary hover:bg-raised/60 hover:text-fg"
                     }`}
                   >
-                    {link.label}
+                    <span>{link.label}</span>
+                    {link.beta && (
+                      <Badge tone="accent" className="px-1.5 py-0.5 text-[10px] leading-none">
+                        BETA
+                      </Badge>
+                    )}
                   </Link>
                 </li>
               );

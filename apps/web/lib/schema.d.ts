@@ -248,6 +248,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/intraday/bars/{symbol}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Intraday Bars
+         * @description Return current-session 1-minute OHLCV bars for ``symbol``.
+         */
+        get: operations["get_intraday_bars_api_v1_intraday_bars__symbol__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/intraday/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Intraday Board
+         * @description Return the filtered/sorted 499-ticker live board and pre-aggregated analytics blocks.
+         */
+        get: operations["get_intraday_board_api_v1_intraday_board_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/intraday/quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Intraday Quotes
+         * @description Return a lightweight quote subset for the requested comma-separated ``symbols``.
+         */
+        get: operations["get_intraday_quotes_api_v1_intraday_quotes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/intraday/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Intraday Refresh
+         * @description Trigger a coalesced manual refresh (enforcing minimum 3s cooldown).
+         */
+        post: operations["post_intraday_refresh_api_v1_intraday_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/intraday/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Intraday Status
+         * @description Return intraday engine enablement, session phase, freshness, and ticker count.
+         */
+        get: operations["get_intraday_status_api_v1_intraday_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/optimize": {
         parameters: {
             query?: never;
@@ -1447,6 +1547,42 @@ export interface components {
             min: number;
         };
         /**
+         * BreadthBlock
+         * @description Market breadth counts across the active intraday universe.
+         */
+        BreadthBlock: {
+            /**
+             * Advancers
+             * @default 0
+             */
+            advancers: number;
+            /**
+             * Ceiling Hits
+             * @default 0
+             */
+            ceiling_hits: number;
+            /**
+             * Decliners
+             * @default 0
+             */
+            decliners: number;
+            /**
+             * Floor Hits
+             * @default 0
+             */
+            floor_hits: number;
+            /**
+             * Total Tickers
+             * @default 0
+             */
+            total_tickers: number;
+            /**
+             * Unchanged
+             * @default 0
+             */
+            unchanged: number;
+        };
+        /**
          * ComparePortfolioBlock
          * @description One portfolio's weights, metrics and growth series in the comparison.
          */
@@ -1710,6 +1846,32 @@ export interface components {
              * @constant
              */
             unit: "billion_vnd";
+        };
+        /**
+         * ForeignFlowBlock
+         * @description Aggregate foreign investor volume (shares) and estimated net value (VND).
+         */
+        ForeignFlowBlock: {
+            /**
+             * Buy Volume
+             * @default 0
+             */
+            buy_volume: number;
+            /**
+             * Estimated Net Value
+             * @default 0
+             */
+            estimated_net_value: number;
+            /**
+             * Net Volume
+             * @default 0
+             */
+            net_volume: number;
+            /**
+             * Sell Volume
+             * @default 0
+             */
+            sell_volume: number;
         };
         /**
          * Freshness
@@ -2152,6 +2314,221 @@ export interface components {
             wishlist: boolean;
         };
         /**
+         * IntradayAnalyticsBlocks
+         * @description Pre-aggregated intraday analytics attached to every snapshot.
+         */
+        IntradayAnalyticsBlocks: {
+            breadth?: components["schemas"]["BreadthBlock"];
+            foreign_flow?: components["schemas"]["ForeignFlowBlock"];
+            liquidity?: components["schemas"]["LiquidityBlock"];
+            /** Sector Summary */
+            sector_summary?: components["schemas"]["SectorSummaryItem"][];
+        };
+        /**
+         * IntradayBarsResponse
+         * @description Current-session 1-minute OHLCV bars for a single ticker.
+         */
+        IntradayBarsResponse: {
+            /** As Of */
+            as_of?: string | null;
+            /** Bars */
+            bars?: components["schemas"]["MinuteBar"][];
+            /**
+             * Session Phase
+             * @enum {string}
+             */
+            session_phase: "PRE_OPEN" | "ATO" | "CONTINUOUS_AM" | "LUNCH_BREAK" | "CONTINUOUS_PM" | "ATC" | "CLOSED";
+            /** Symbol */
+            symbol: string;
+        };
+        /**
+         * IntradayBoardResponse
+         * @description Filtered and sorted intraday board plus pre-aggregated analytics blocks.
+         */
+        IntradayBoardResponse: {
+            /** As Of */
+            as_of?: string | null;
+            blocks?: components["schemas"]["IntradayAnalyticsBlocks"];
+            /**
+             * Filtered Count
+             * @default 0
+             */
+            filtered_count: number;
+            /**
+             * Is Provisional
+             * @default false
+             */
+            is_provisional: boolean;
+            /** Items */
+            items?: components["schemas"]["IntradayQuote"][];
+            /** Provider Used */
+            provider_used?: string | null;
+            /**
+             * Session Phase
+             * @enum {string}
+             */
+            session_phase: "PRE_OPEN" | "ATO" | "CONTINUOUS_AM" | "LUNCH_BREAK" | "CONTINUOUS_PM" | "ATC" | "CLOSED";
+            /**
+             * Stale Seconds
+             * @default 0
+             */
+            stale_seconds: number;
+            /**
+             * Total Count
+             * @default 0
+             */
+            total_count: number;
+        };
+        /**
+         * IntradayQuote
+         * @description Enriched, immutable intraday quote for one ticker in the 499-ticker universe.
+         */
+        IntradayQuote: {
+            /** Avg Price */
+            avg_price: number;
+            /** Ceiling Price */
+            ceiling_price: number;
+            /** Change */
+            change: number;
+            /** Change Pct */
+            change_pct: number;
+            /** Effective Price */
+            effective_price: number;
+            /** Exchange */
+            exchange: string;
+            /** Floor Price */
+            floor_price: number;
+            /** Foreign Buy Vol */
+            foreign_buy_vol: number;
+            /** Foreign Net Vol */
+            foreign_net_vol: number;
+            /** Foreign Sell Vol */
+            foreign_sell_vol: number;
+            /** High Price */
+            high_price: number;
+            /** Is Provisional */
+            is_provisional: boolean;
+            /** Last Price */
+            last_price: number;
+            /** Low Price */
+            low_price: number;
+            /** Matched Volume */
+            matched_volume: number;
+            /** Ref Price */
+            ref_price: number;
+            /** Sector */
+            sector?: string | null;
+            /** Symbol */
+            symbol: string;
+            /** Total Value */
+            total_value: number;
+            /** Total Volume */
+            total_volume: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * IntradayQuotesResponse
+         * @description Lightweight quote subset for explicit ticker lists.
+         */
+        IntradayQuotesResponse: {
+            /** As Of */
+            as_of?: string | null;
+            /**
+             * Is Provisional
+             * @default false
+             */
+            is_provisional: boolean;
+            /** Missing */
+            missing?: string[];
+            /** Provider Used */
+            provider_used?: string | null;
+            /** Quotes */
+            quotes?: {
+                [key: string]: components["schemas"]["IntradayQuote"];
+            };
+            /**
+             * Session Phase
+             * @enum {string}
+             */
+            session_phase: "PRE_OPEN" | "ATO" | "CONTINUOUS_AM" | "LUNCH_BREAK" | "CONTINUOUS_PM" | "ATC" | "CLOSED";
+            /**
+             * Stale Seconds
+             * @default 0
+             */
+            stale_seconds: number;
+        };
+        /**
+         * IntradayRefreshResponse
+         * @description Result of a coalesced manual refresh request.
+         */
+        IntradayRefreshResponse: {
+            /**
+             * Cooldown Remaining Seconds
+             * @default 0
+             */
+            cooldown_remaining_seconds: number;
+            /** Refreshed */
+            refreshed: boolean;
+            status: components["schemas"]["IntradayStatusResponse"];
+        };
+        /**
+         * IntradayStatusResponse
+         * @description Health and freshness metadata for the BETA intraday engine.
+         */
+        IntradayStatusResponse: {
+            /** As Of */
+            as_of?: string | null;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Error Count
+             * @default 0
+             */
+            error_count: number;
+            /**
+             * Is Provisional
+             * @default false
+             */
+            is_provisional: boolean;
+            /** Provider Used */
+            provider_used?: string | null;
+            /**
+             * Session Phase
+             * @enum {string}
+             */
+            session_phase: "PRE_OPEN" | "ATO" | "CONTINUOUS_AM" | "LUNCH_BREAK" | "CONTINUOUS_PM" | "ATC" | "CLOSED";
+            /**
+             * Stale Seconds
+             * @default 0
+             */
+            stale_seconds: number;
+            /**
+             * Ticker Count
+             * @default 0
+             */
+            ticker_count: number;
+        };
+        /**
+         * LiquidityBlock
+         * @description Aggregate session volume (shares) and traded value (VND).
+         */
+        LiquidityBlock: {
+            /**
+             * Total Value
+             * @default 0
+             */
+            total_value: number;
+            /**
+             * Total Volume
+             * @default 0
+             */
+            total_volume: number;
+        };
+        /**
          * LiquidityRecord
          * @description Rolling-median liquidity for one ticker at ``as_of``.
          */
@@ -2240,6 +2617,31 @@ export interface components {
             data: (number | null)[][];
             /** Dates */
             dates: string[];
+        };
+        /**
+         * MinuteBar
+         * @description Current-session 1-minute OHLCV bar for a single ticker.
+         */
+        MinuteBar: {
+            /** Close */
+            close: number;
+            /** High */
+            high: number;
+            /** Is Provisional */
+            is_provisional: boolean;
+            /** Low */
+            low: number;
+            /**
+             * Minute Ts
+             * Format: date-time
+             */
+            minute_ts: string;
+            /** Open */
+            open: number;
+            /** Symbol */
+            symbol: string;
+            /** Volume */
+            volume: number;
         };
         /**
          * OptimizeDefaults
@@ -3328,6 +3730,28 @@ export interface components {
             warnings?: string[];
         };
         /**
+         * SectorSummaryItem
+         * @description Per-sector intraday summary computed once per poll.
+         */
+        SectorSummaryItem: {
+            /** Advancers */
+            advancers: number;
+            /** Avg Change Pct */
+            avg_change_pct: number;
+            /** Decliners */
+            decliners: number;
+            /** Sector */
+            sector: string;
+            /** Ticker Count */
+            ticker_count: number;
+            /** Total Value */
+            total_value: number;
+            /** Total Volume */
+            total_volume: number;
+            /** Unchanged */
+            unchanged: number;
+        };
+        /**
          * SettingsBounds
          * @description Allowed ranges for the user-controlled rates.
          */
@@ -4290,6 +4714,149 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    get_intraday_bars_api_v1_intraday_bars__symbol__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntradayBarsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_intraday_board_api_v1_intraday_board_get: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated ticker symbols */
+                symbols?: string | null;
+                /** @description Filter by exact sector name */
+                sector?: string | null;
+                /** @description Filter by exchange (HOSE, HNX, UPCoM) */
+                exchange?: string | null;
+                /** @description Case-insensitive symbol/sector search */
+                search?: string | null;
+                sort_by?: "symbol" | "effective_price" | "change" | "change_pct" | "total_volume" | "total_value" | "foreign_net_vol";
+                sort_dir?: "asc" | "desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntradayBoardResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_intraday_quotes_api_v1_intraday_quotes_get: {
+        parameters: {
+            query: {
+                /** @description Comma-separated ticker symbols */
+                symbols: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntradayQuotesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_intraday_refresh_api_v1_intraday_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntradayRefreshResponse"];
+                };
+            };
+        };
+    };
+    get_intraday_status_api_v1_intraday_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntradayStatusResponse"];
                 };
             };
         };

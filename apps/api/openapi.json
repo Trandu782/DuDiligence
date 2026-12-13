@@ -1388,6 +1388,43 @@
         "title": "Bound",
         "type": "object"
       },
+      "BreadthBlock": {
+        "description": "Market breadth counts across the active intraday universe.",
+        "properties": {
+          "advancers": {
+            "default": 0,
+            "title": "Advancers",
+            "type": "integer"
+          },
+          "ceiling_hits": {
+            "default": 0,
+            "title": "Ceiling Hits",
+            "type": "integer"
+          },
+          "decliners": {
+            "default": 0,
+            "title": "Decliners",
+            "type": "integer"
+          },
+          "floor_hits": {
+            "default": 0,
+            "title": "Floor Hits",
+            "type": "integer"
+          },
+          "total_tickers": {
+            "default": 0,
+            "title": "Total Tickers",
+            "type": "integer"
+          },
+          "unchanged": {
+            "default": 0,
+            "title": "Unchanged",
+            "type": "integer"
+          }
+        },
+        "title": "BreadthBlock",
+        "type": "object"
+      },
       "ComparePortfolioBlock": {
         "description": "One portfolio's weights, metrics and growth series in the comparison.",
         "properties": {
@@ -1981,6 +2018,33 @@
           "period_type"
         ],
         "title": "FinancialStatementsResponse",
+        "type": "object"
+      },
+      "ForeignFlowBlock": {
+        "description": "Aggregate foreign investor volume (shares) and estimated net value (VND).",
+        "properties": {
+          "buy_volume": {
+            "default": 0,
+            "title": "Buy Volume",
+            "type": "integer"
+          },
+          "estimated_net_value": {
+            "default": 0.0,
+            "title": "Estimated Net Value",
+            "type": "number"
+          },
+          "net_volume": {
+            "default": 0,
+            "title": "Net Volume",
+            "type": "integer"
+          },
+          "sell_volume": {
+            "default": 0,
+            "title": "Sell Volume",
+            "type": "integer"
+          }
+        },
+        "title": "ForeignFlowBlock",
         "type": "object"
       },
       "Freshness": {
@@ -3087,6 +3151,454 @@
         "title": "HoldingValuation",
         "type": "object"
       },
+      "IntradayAnalyticsBlocks": {
+        "description": "Pre-aggregated intraday analytics attached to every snapshot.",
+        "properties": {
+          "breadth": {
+            "$ref": "#/components/schemas/BreadthBlock"
+          },
+          "foreign_flow": {
+            "$ref": "#/components/schemas/ForeignFlowBlock"
+          },
+          "liquidity": {
+            "$ref": "#/components/schemas/LiquidityBlock"
+          },
+          "sector_summary": {
+            "items": {
+              "$ref": "#/components/schemas/SectorSummaryItem"
+            },
+            "title": "Sector Summary",
+            "type": "array"
+          }
+        },
+        "title": "IntradayAnalyticsBlocks",
+        "type": "object"
+      },
+      "IntradayBarsResponse": {
+        "description": "Current-session 1-minute OHLCV bars for a single ticker.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/MinuteBar"
+            },
+            "title": "Bars",
+            "type": "array"
+          },
+          "session_phase": {
+            "enum": [
+              "PRE_OPEN",
+              "ATO",
+              "CONTINUOUS_AM",
+              "LUNCH_BREAK",
+              "CONTINUOUS_PM",
+              "ATC",
+              "CLOSED"
+            ],
+            "title": "Session Phase",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "session_phase"
+        ],
+        "title": "IntradayBarsResponse",
+        "type": "object"
+      },
+      "IntradayBoardResponse": {
+        "description": "Filtered and sorted intraday board plus pre-aggregated analytics blocks.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "blocks": {
+            "$ref": "#/components/schemas/IntradayAnalyticsBlocks"
+          },
+          "filtered_count": {
+            "default": 0,
+            "title": "Filtered Count",
+            "type": "integer"
+          },
+          "is_provisional": {
+            "default": false,
+            "title": "Is Provisional",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IntradayQuote"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "provider_used": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Used"
+          },
+          "session_phase": {
+            "enum": [
+              "PRE_OPEN",
+              "ATO",
+              "CONTINUOUS_AM",
+              "LUNCH_BREAK",
+              "CONTINUOUS_PM",
+              "ATC",
+              "CLOSED"
+            ],
+            "title": "Session Phase",
+            "type": "string"
+          },
+          "stale_seconds": {
+            "default": 0.0,
+            "title": "Stale Seconds",
+            "type": "number"
+          },
+          "total_count": {
+            "default": 0,
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_phase"
+        ],
+        "title": "IntradayBoardResponse",
+        "type": "object"
+      },
+      "IntradayQuote": {
+        "description": "Enriched, immutable intraday quote for one ticker in the 499-ticker universe.",
+        "properties": {
+          "avg_price": {
+            "title": "Avg Price",
+            "type": "number"
+          },
+          "ceiling_price": {
+            "title": "Ceiling Price",
+            "type": "number"
+          },
+          "change": {
+            "title": "Change",
+            "type": "number"
+          },
+          "change_pct": {
+            "title": "Change Pct",
+            "type": "number"
+          },
+          "effective_price": {
+            "title": "Effective Price",
+            "type": "number"
+          },
+          "exchange": {
+            "title": "Exchange",
+            "type": "string"
+          },
+          "floor_price": {
+            "title": "Floor Price",
+            "type": "number"
+          },
+          "foreign_buy_vol": {
+            "title": "Foreign Buy Vol",
+            "type": "integer"
+          },
+          "foreign_net_vol": {
+            "title": "Foreign Net Vol",
+            "type": "integer"
+          },
+          "foreign_sell_vol": {
+            "title": "Foreign Sell Vol",
+            "type": "integer"
+          },
+          "high_price": {
+            "title": "High Price",
+            "type": "number"
+          },
+          "is_provisional": {
+            "title": "Is Provisional",
+            "type": "boolean"
+          },
+          "last_price": {
+            "title": "Last Price",
+            "type": "number"
+          },
+          "low_price": {
+            "title": "Low Price",
+            "type": "number"
+          },
+          "matched_volume": {
+            "title": "Matched Volume",
+            "type": "integer"
+          },
+          "ref_price": {
+            "title": "Ref Price",
+            "type": "number"
+          },
+          "sector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sector"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "total_value": {
+            "title": "Total Value",
+            "type": "number"
+          },
+          "total_volume": {
+            "title": "Total Volume",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "exchange",
+          "ref_price",
+          "ceiling_price",
+          "floor_price",
+          "last_price",
+          "effective_price",
+          "change",
+          "change_pct",
+          "matched_volume",
+          "total_volume",
+          "total_value",
+          "high_price",
+          "low_price",
+          "avg_price",
+          "foreign_buy_vol",
+          "foreign_sell_vol",
+          "foreign_net_vol",
+          "is_provisional",
+          "updated_at"
+        ],
+        "title": "IntradayQuote",
+        "type": "object"
+      },
+      "IntradayQuotesResponse": {
+        "description": "Lightweight quote subset for explicit ticker lists.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "is_provisional": {
+            "default": false,
+            "title": "Is Provisional",
+            "type": "boolean"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "provider_used": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Used"
+          },
+          "quotes": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/IntradayQuote"
+            },
+            "title": "Quotes",
+            "type": "object"
+          },
+          "session_phase": {
+            "enum": [
+              "PRE_OPEN",
+              "ATO",
+              "CONTINUOUS_AM",
+              "LUNCH_BREAK",
+              "CONTINUOUS_PM",
+              "ATC",
+              "CLOSED"
+            ],
+            "title": "Session Phase",
+            "type": "string"
+          },
+          "stale_seconds": {
+            "default": 0.0,
+            "title": "Stale Seconds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "session_phase"
+        ],
+        "title": "IntradayQuotesResponse",
+        "type": "object"
+      },
+      "IntradayRefreshResponse": {
+        "description": "Result of a coalesced manual refresh request.",
+        "properties": {
+          "cooldown_remaining_seconds": {
+            "default": 0.0,
+            "title": "Cooldown Remaining Seconds",
+            "type": "number"
+          },
+          "refreshed": {
+            "title": "Refreshed",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IntradayStatusResponse"
+          }
+        },
+        "required": [
+          "refreshed",
+          "status"
+        ],
+        "title": "IntradayRefreshResponse",
+        "type": "object"
+      },
+      "IntradayStatusResponse": {
+        "description": "Health and freshness metadata for the BETA intraday engine.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "error_count": {
+            "default": 0,
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "is_provisional": {
+            "default": false,
+            "title": "Is Provisional",
+            "type": "boolean"
+          },
+          "provider_used": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Used"
+          },
+          "session_phase": {
+            "enum": [
+              "PRE_OPEN",
+              "ATO",
+              "CONTINUOUS_AM",
+              "LUNCH_BREAK",
+              "CONTINUOUS_PM",
+              "ATC",
+              "CLOSED"
+            ],
+            "title": "Session Phase",
+            "type": "string"
+          },
+          "stale_seconds": {
+            "default": 0.0,
+            "title": "Stale Seconds",
+            "type": "number"
+          },
+          "ticker_count": {
+            "default": 0,
+            "title": "Ticker Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "session_phase"
+        ],
+        "title": "IntradayStatusResponse",
+        "type": "object"
+      },
+      "LiquidityBlock": {
+        "description": "Aggregate session volume (shares) and traded value (VND).",
+        "properties": {
+          "total_value": {
+            "default": 0.0,
+            "title": "Total Value",
+            "type": "number"
+          },
+          "total_volume": {
+            "default": 0,
+            "title": "Total Volume",
+            "type": "integer"
+          }
+        },
+        "title": "LiquidityBlock",
+        "type": "object"
+      },
       "LiquidityRecord": {
         "description": "Rolling-median liquidity for one ticker at ``as_of``.",
         "properties": {
@@ -3260,6 +3772,56 @@
           "data"
         ],
         "title": "MatrixResponse",
+        "type": "object"
+      },
+      "MinuteBar": {
+        "description": "Current-session 1-minute OHLCV bar for a single ticker.",
+        "properties": {
+          "close": {
+            "title": "Close",
+            "type": "number"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "is_provisional": {
+            "title": "Is Provisional",
+            "type": "boolean"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "minute_ts": {
+            "format": "date-time",
+            "title": "Minute Ts",
+            "type": "string"
+          },
+          "open": {
+            "title": "Open",
+            "type": "number"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "volume": {
+            "title": "Volume",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "symbol",
+          "minute_ts",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "is_provisional"
+        ],
+        "title": "MinuteBar",
         "type": "object"
       },
       "OptimizeDefaults": {
@@ -5680,6 +6242,55 @@
         "title": "SectorListResponse",
         "type": "object"
       },
+      "SectorSummaryItem": {
+        "description": "Per-sector intraday summary computed once per poll.",
+        "properties": {
+          "advancers": {
+            "title": "Advancers",
+            "type": "integer"
+          },
+          "avg_change_pct": {
+            "title": "Avg Change Pct",
+            "type": "number"
+          },
+          "decliners": {
+            "title": "Decliners",
+            "type": "integer"
+          },
+          "sector": {
+            "title": "Sector",
+            "type": "string"
+          },
+          "ticker_count": {
+            "title": "Ticker Count",
+            "type": "integer"
+          },
+          "total_value": {
+            "title": "Total Value",
+            "type": "number"
+          },
+          "total_volume": {
+            "title": "Total Volume",
+            "type": "integer"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sector",
+          "ticker_count",
+          "advancers",
+          "decliners",
+          "unchanged",
+          "avg_change_pct",
+          "total_volume",
+          "total_value"
+        ],
+        "title": "SectorSummaryItem",
+        "type": "object"
+      },
       "SettingsBounds": {
         "description": "Allowed ranges for the user-controlled rates.",
         "properties": {
@@ -7839,6 +8450,278 @@
         "summary": "Read Health",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/api/v1/intraday/bars/{symbol}": {
+      "get": {
+        "description": "Return current-session 1-minute OHLCV bars for ``symbol``.",
+        "operationId": "get_intraday_bars_api_v1_intraday_bars__symbol__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntradayBarsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Intraday Bars",
+        "tags": [
+          "intraday"
+        ]
+      }
+    },
+    "/api/v1/intraday/board": {
+      "get": {
+        "description": "Return the filtered/sorted 499-ticker live board and pre-aggregated analytics blocks.",
+        "operationId": "get_intraday_board_api_v1_intraday_board_get",
+        "parameters": [
+          {
+            "description": "Comma-separated ticker symbols",
+            "in": "query",
+            "name": "symbols",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated ticker symbols",
+              "title": "Symbols"
+            }
+          },
+          {
+            "description": "Filter by exact sector name",
+            "in": "query",
+            "name": "sector",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by exact sector name",
+              "title": "Sector"
+            }
+          },
+          {
+            "description": "Filter by exchange (HOSE, HNX, UPCoM)",
+            "in": "query",
+            "name": "exchange",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by exchange (HOSE, HNX, UPCoM)",
+              "title": "Exchange"
+            }
+          },
+          {
+            "description": "Case-insensitive symbol/sector search",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Case-insensitive symbol/sector search",
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort_by",
+            "required": false,
+            "schema": {
+              "default": "total_value",
+              "enum": [
+                "symbol",
+                "effective_price",
+                "change",
+                "change_pct",
+                "total_volume",
+                "total_value",
+                "foreign_net_vol"
+              ],
+              "title": "Sort By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort_dir",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Sort Dir",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntradayBoardResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Intraday Board",
+        "tags": [
+          "intraday"
+        ]
+      }
+    },
+    "/api/v1/intraday/quotes": {
+      "get": {
+        "description": "Return a lightweight quote subset for the requested comma-separated ``symbols``.",
+        "operationId": "get_intraday_quotes_api_v1_intraday_quotes_get",
+        "parameters": [
+          {
+            "description": "Comma-separated ticker symbols",
+            "in": "query",
+            "name": "symbols",
+            "required": true,
+            "schema": {
+              "description": "Comma-separated ticker symbols",
+              "minLength": 1,
+              "title": "Symbols",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntradayQuotesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Intraday Quotes",
+        "tags": [
+          "intraday"
+        ]
+      }
+    },
+    "/api/v1/intraday/refresh": {
+      "post": {
+        "description": "Trigger a coalesced manual refresh (enforcing minimum 3s cooldown).",
+        "operationId": "post_intraday_refresh_api_v1_intraday_refresh_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntradayRefreshResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Post Intraday Refresh",
+        "tags": [
+          "intraday"
+        ]
+      }
+    },
+    "/api/v1/intraday/status": {
+      "get": {
+        "description": "Return intraday engine enablement, session phase, freshness, and ticker count.",
+        "operationId": "get_intraday_status_api_v1_intraday_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntradayStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Intraday Status",
+        "tags": [
+          "intraday"
         ]
       }
     },

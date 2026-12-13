@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "client": "openapi-typescript ../api/openapi.json -o lib/schema.d.ts",
     "client:check": "openapi-typescript ../api/openapi.json -o lib/schema.check.d.ts",
-    "test": "node --test lib/api-error.test.ts lib/app-store.test.ts lib/chart-theme.test.ts lib/db-backend.test.ts lib/fundamentals.test.ts lib/market-heatmap.test.ts lib/optimize-guardrails.test.ts lib/portfolio-csv.test.ts lib/portfolio-library.test.ts lib/price-range.test.ts lib/ratio-descriptions.test.ts lib/rebalance-csv.test.ts lib/rebalance-targets.test.ts lib/sector-analysis.test.ts lib/sector-timeframe.test.ts lib/statements.test.ts lib/stock-compare.test.ts lib/timeframe.test.ts lib/trade-log.test.ts lib/backtest/backtest.test.ts"
+    "test": "node --test lib/api-error.test.ts lib/app-store.test.ts lib/chart-theme.test.ts lib/db-backend.test.ts lib/fundamentals.test.ts lib/intraday.test.ts lib/market-heatmap.test.ts lib/optimize-guardrails.test.ts lib/portfolio-csv.test.ts lib/portfolio-library.test.ts lib/price-range.test.ts lib/ratio-descriptions.test.ts lib/rebalance-csv.test.ts lib/rebalance-targets.test.ts lib/sector-analysis.test.ts lib/sector-timeframe.test.ts lib/statements.test.ts lib/stock-compare.test.ts lib/timeframe.test.ts lib/trade-log.test.ts lib/backtest/backtest.test.ts"
   },
   "dependencies": {
     "exceljs": "^4.4.0",
