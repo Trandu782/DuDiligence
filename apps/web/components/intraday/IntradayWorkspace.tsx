@@ -311,7 +311,7 @@ export function IntradayWorkspace() {
                   const val = e.target.value;
                   setPollOption(val === "paused" ? "paused" : (Number(val) as 5 | 15));
                 }}
-                className={`${selectClass} h-9 text-xs`}
+                className={`${selectClass} h-10 md:h-9 text-base md:text-xs`}
               >
                 <option value="5">5s</option>
                 <option value="15">15s</option>

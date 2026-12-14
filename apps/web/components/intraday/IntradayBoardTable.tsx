@@ -39,6 +39,7 @@ import {
 } from "@/lib/intraday";
 
 const ROW_HEIGHT = 45;
+const MOBILE_ROW_HEIGHT = 92;
 const DEFAULT_VIEWPORT_HEIGHT = 640;
 const OVERSCAN_ROWS = 8;
 const CELL_CLASS = "px-4 py-2.5 whitespace-nowrap";
@@ -61,8 +62,8 @@ const SORTABLE_COLUMNS: Array<{
   { key: "effective_price", label: "Price", align: "right" },
   { key: "change", label: "Chg", align: "right" },
   { key: "change_pct", label: "% Chg", align: "right" },
-  { key: "high_price", label: "High", align: "right", className: "hidden lg:table-cell" },
-  { key: "low_price", label: "Low", align: "right", className: "hidden lg:table-cell" },
+  { key: "high_price", label: "High", align: "right" },
+  { key: "low_price", label: "Low", align: "right" },
   { key: "total_volume", label: "Volume", align: "right" },
   { key: "total_value", label: "Value (VND)", align: "right" },
   { key: "foreign_net_vol", label: "Foreign Net", align: "right" },
@@ -119,7 +120,9 @@ const IntradayBoardRow = memo(function IntradayBoardRow({
         isSelected ? "bg-accent-subtle/60" : ""
       }`}
     >
-      <td className={CELL_CLASS}>
+      <td
+        className={`${CELL_CLASS} sticky left-0 z-10 border-r border-hairline xl:border-r-0 bg-surface`}
+      >
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -131,7 +134,7 @@ const IntradayBoardRow = memo(function IntradayBoardRow({
           >
             {quote.symbol}
           </button>
-          <span className="rounded bg-raised px-1.5 py-0.5 font-mono text-[10px] text-fg-muted">
+          <span className="rounded bg-raised px-1.5 py-0.5 font-mono text-xs text-fg-muted">
             {quote.exchange}
           </span>
         </div>
@@ -168,12 +171,12 @@ const IntradayBoardRow = memo(function IntradayBoardRow({
         {formatSignedChangePct(quote.change_pct, 2)}
       </td>
       <td
-        className={`${CELL_CLASS} hidden lg:table-cell text-right font-mono tabular-nums ${highTone}`}
+        className={`${CELL_CLASS} text-right font-mono tabular-nums ${highTone}`}
       >
         {formatVndPrice(quote.high_price)}
       </td>
       <td
-        className={`${CELL_CLASS} hidden lg:table-cell text-right font-mono tabular-nums ${lowTone}`}
+        className={`${CELL_CLASS} text-right font-mono tabular-nums ${lowTone}`}
       >
         {formatVndPrice(quote.low_price)}
       </td>
@@ -187,6 +190,98 @@ const IntradayBoardRow = memo(function IntradayBoardRow({
         {formatSignedCompactShares(quote.foreign_net_vol)}
       </td>
     </tr>
+  );
+});
+
+const IntradayMobileRow = memo(function IntradayMobileRow({
+  quote,
+  flash,
+  isSelected,
+  onSelectSymbol,
+}: {
+  quote: IntradayQuote;
+  flash: QuoteFlashDirection | undefined;
+  isSelected: boolean;
+  onSelectSymbol: (symbol: string) => void;
+}) {
+  const tone = getPriceTone(quote);
+  const priceClass = TONE_TEXT_CLASS[tone];
+  const flashBg =
+    flash === "up"
+      ? "bg-positive-subtle"
+      : flash === "down"
+        ? "bg-negative-subtle"
+        : "";
+  const foreignTone =
+    quote.foreign_net_vol > 0
+      ? "text-positive"
+      : quote.foreign_net_vol < 0
+        ? "text-negative"
+        : "text-fg-muted";
+  const highTone = getLevelToneClass(quote.high_price, quote);
+  const lowTone = getLevelToneClass(quote.low_price, quote);
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSelectSymbol(quote.symbol)}
+      style={{ height: MOBILE_ROW_HEIGHT }}
+      className={`block w-full border-b border-hairline last:border-b-0 px-3.5 py-2.5 text-left transition-colors duration-150 ease-unslop active:bg-raised/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${flashBg} ${
+        isSelected ? "bg-accent-subtle/60" : ""
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className={`font-mono text-sm font-medium ${priceClass}`}>{quote.symbol}</span>
+          <span className="rounded bg-raised px-1.5 py-0.5 font-mono text-xs text-fg-muted">
+            {quote.exchange}
+          </span>
+        </div>
+        <div className="flex shrink-0 items-baseline gap-1.5 font-mono tabular-nums">
+          <span className={`text-sm font-medium ${priceClass}`}>
+            {formatVndPrice(quote.effective_price)}
+          </span>
+          <span className={`text-xs ${priceClass}`}>
+            {formatSignedVnd(quote.change)} ({formatSignedChangePct(quote.change_pct, 2)})
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-1.5 grid grid-cols-3 gap-x-2 font-mono text-xs leading-4 tabular-nums">
+        <div className="space-y-0.5 text-left">
+          <div className="truncate">
+            <span className="text-fg-muted">H </span>
+            <span className={highTone}>{formatVndPrice(quote.high_price)}</span>
+          </div>
+          <div className="truncate">
+            <span className="text-fg-muted">L </span>
+            <span className={lowTone}>{formatVndPrice(quote.low_price)}</span>
+          </div>
+        </div>
+        <div className="space-y-0.5 text-right">
+          <div className="truncate">
+            <span className="text-fg-muted">Vol </span>
+            <span className="text-fg">{formatCompactShares(quote.total_volume)}</span>
+          </div>
+          <div className="truncate">
+            <span className="text-fg-muted">Val </span>
+            <span className="text-fg-secondary">{formatCompactVndValue(quote.total_value)}</span>
+          </div>
+        </div>
+        <div className="space-y-0.5 text-right">
+          <div className="truncate">
+            <span className="text-fg-muted">Ref </span>
+            <span className="text-amber-600 dark:text-amber-400">
+              {formatVndPrice(quote.ref_price)}
+            </span>
+          </div>
+          <div className="truncate">
+            <span className="text-fg-muted">F </span>
+            <span className={foreignTone}>{formatSignedCompactShares(quote.foreign_net_vol)}</span>
+          </div>
+        </div>
+      </div>
+    </button>
   );
 });
 
@@ -224,6 +319,17 @@ export const IntradayBoardTable = memo(function IntradayBoardTable({
   const rafRef = useRef<number | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(DEFAULT_VIEWPORT_HEIGHT);
+  const [isMobile, setIsMobile] = useState(false);
+
+  // Match Tailwind `md` breakpoint (768px) so virtualization uses the active layout row height
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const sync = () => setIsMobile(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   const indexedItems = useMemo(() => indexIntradayQuotes(items), [items]);
 
@@ -301,16 +407,18 @@ export const IntradayBoardTable = memo(function IntradayBoardTable({
     });
   }, []);
 
+  const activeRowHeight = isMobile ? MOBILE_ROW_HEIGHT : ROW_HEIGHT;
+
   const { startIndex, endIndex, topSpacerHeight, bottomSpacerHeight } = useMemo(
     () =>
       computeVirtualWindow({
         totalCount: visibleItems.length,
         scrollTop,
         viewportHeight,
-        rowHeight: ROW_HEIGHT,
+        rowHeight: activeRowHeight,
         overscan: OVERSCAN_ROWS,
       }),
-    [visibleItems.length, scrollTop, viewportHeight],
+    [visibleItems.length, scrollTop, viewportHeight, activeRowHeight],
   );
 
   const renderedRows = useMemo(
@@ -320,8 +428,8 @@ export const IntradayBoardTable = memo(function IntradayBoardTable({
 
   return (
     <Card className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
+        <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:flex-wrap md:items-center">
           <label className="sr-only" htmlFor="intraday-search">
             Search ticker or sector
           </label>
@@ -331,48 +439,77 @@ export const IntradayBoardTable = memo(function IntradayBoardTable({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search ticker or sector..."
-            className={`${inputCompactClass} w-56`}
+            className={`${inputCompactClass} h-11 md:h-8 w-full md:w-56`}
           />
 
-          <label className="sr-only" htmlFor="intraday-exchange-filter">
-            Filter by exchange
-          </label>
-          <select
-            id="intraday-exchange-filter"
-            value={exchange}
-            onChange={(e) => onExchangeChange(e.target.value)}
-            className={`${selectClass} h-10 md:h-8 text-xs`}
-          >
-            {exchanges.map((ex) => (
-              <option key={ex} value={ex}>
-                {ex === "ALL" ? "All Exchanges" : ex}
-              </option>
-            ))}
-          </select>
+          <div className="grid grid-cols-2 gap-2 md:flex md:items-center">
+            <label className="sr-only" htmlFor="intraday-exchange-filter">
+              Filter by exchange
+            </label>
+            <select
+              id="intraday-exchange-filter"
+              value={exchange}
+              onChange={(e) => onExchangeChange(e.target.value)}
+              className={`${selectClass} h-11 md:h-8 w-full md:w-auto text-base md:text-xs`}
+            >
+              {exchanges.map((ex) => (
+                <option key={ex} value={ex}>
+                  {ex === "ALL" ? "All Exchanges" : ex}
+                </option>
+              ))}
+            </select>
 
-          <label className="sr-only" htmlFor="intraday-sector-filter">
-            Filter by sector
-          </label>
-          <select
-            id="intraday-sector-filter"
-            value={selectedSector ?? ""}
-            onChange={(e) => onSectorChange(e.target.value ? e.target.value : null)}
-            className={`${selectClass} h-10 md:h-8 max-w-[220px] text-xs`}
-          >
-            <option value="">All Sectors</option>
-            {sectorNames.map((sec) => (
-              <option key={sec} value={sec}>
-                {sec}
-              </option>
-            ))}
-          </select>
+            <label className="sr-only" htmlFor="intraday-sector-filter">
+              Filter by sector
+            </label>
+            <select
+              id="intraday-sector-filter"
+              value={selectedSector ?? ""}
+              onChange={(e) => onSectorChange(e.target.value ? e.target.value : null)}
+              className={`${selectClass} h-11 md:h-8 w-full md:w-auto md:max-w-[220px] text-base md:text-xs`}
+            >
+              <option value="">All Sectors</option>
+              {sectorNames.map((sec) => (
+                <option key={sec} value={sec}>
+                  {sec}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2 md:hidden">
+            <label className="sr-only" htmlFor="intraday-mobile-sort">
+              Sort quotes by
+            </label>
+            <select
+              id="intraday-mobile-sort"
+              value={sortBy}
+              onChange={(e) => onSortChange(e.target.value as BoardSortField)}
+              className={`${selectClass} h-11 min-w-0 flex-1 text-base`}
+            >
+              {SORTABLE_COLUMNS.map((col) => (
+                <option key={col.key} value={col.key}>
+                  Sort: {col.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => onSortChange(sortBy)}
+              aria-label={`Sort direction ${sortDir === "asc" ? "ascending" : "descending"}`}
+              className="inline-flex h-11 min-w-[44px] items-center justify-center gap-1 rounded-lg border border-strong bg-raised px-3 text-xs font-medium text-fg-secondary transition-colors duration-150 ease-unslop hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <span>{sortDir === "asc" ? "Asc" : "Desc"}</span>
+              {sortDir === "asc" ? <ChevronUpIcon size={14} /> : <ChevronDownIcon size={14} />}
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3 text-xs text-fg-muted">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-fg-muted md:justify-end">
           <span className="font-mono tabular-nums">
             Showing {visibleItems.length} of {items.length}
           </span>
-          <div className="hidden sm:flex items-center gap-2 font-mono text-[11px]">
+          <div className="flex items-center gap-2 font-mono text-xs">
             <span className="text-fuchsia-600 dark:text-fuchsia-400">Ceil</span>
             <span className="text-positive">Up</span>
             <span className="text-amber-600 dark:text-amber-400">Ref</span>
@@ -385,12 +522,40 @@ export const IntradayBoardTable = memo(function IntradayBoardTable({
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        className="max-h-[640px] overflow-auto rounded-lg border border-hairline"
+        className="max-h-[65dvh] md:max-h-[640px] overflow-auto overscroll-contain rounded-lg border border-hairline"
       >
-        <table className="w-full border-collapse text-sm">
+        {/* Mobile card-row list (< md): zero horizontal scroll, High/Low visible at a glance */}
+        <div className="md:hidden">
+          {visibleItems.length === 0 ? (
+            <div className="px-4 py-10 text-center text-sm text-fg-muted">
+              No tickers match your current filter.
+            </div>
+          ) : (
+            <>
+              {topSpacerHeight > 0 && (
+                <div aria-hidden="true" style={{ height: topSpacerHeight }} />
+              )}
+              {renderedRows.map((quote) => (
+                <IntradayMobileRow
+                  key={quote.symbol}
+                  quote={quote}
+                  flash={flashes[quote.symbol]}
+                  isSelected={selectedSymbol === quote.symbol}
+                  onSelectSymbol={onSelectSymbol}
+                />
+              ))}
+              {bottomSpacerHeight > 0 && (
+                <div aria-hidden="true" style={{ height: bottomSpacerHeight }} />
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Tablet & desktop table (md+) */}
+        <table className="hidden md:table w-full border-collapse text-sm">
           <thead className="sticky top-0 z-10 bg-raised">
             <tr className={tableHeaderRowClass}>
-              <th className={tableHeaderCellClass}>
+              <th className={`${tableHeaderCellClass} sticky left-0 z-20 border-r border-hairline xl:border-r-0 bg-raised`}>
                 <button
                   type="button"
                   onClick={() => onSortChange("symbol")}
