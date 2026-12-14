@@ -18,6 +18,7 @@ import type {
 import {
   STRATEGY_LAB_DISCLAIMERS,
   STRATEGY_LAB_METRIC_COLUMNS,
+  STRATEGY_LAB_SECTION_DESCRIPTIONS,
   type StrategyLabMetricColumn,
   type StrategyLabMetricKey,
 } from "@/lib/strategy-lab/glossary";
@@ -74,6 +75,17 @@ export function StrategyLabComparisonTable({ result }: { result: StrategyLabRunR
   return (
     <div className="space-y-3">
       <Card className="overflow-hidden p-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
+          <div>
+            <h3 className="flex items-center text-sm font-medium text-fg">
+              {STRATEGY_LAB_SECTION_DESCRIPTIONS.comparison_table.title}
+              <InfoTip text={STRATEGY_LAB_SECTION_DESCRIPTIONS.comparison_table.tip} />
+            </h3>
+            <p className="text-xs text-fg-muted">
+              {STRATEGY_LAB_SECTION_DESCRIPTIONS.comparison_table.subtitle}
+            </p>
+          </div>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
             <thead>

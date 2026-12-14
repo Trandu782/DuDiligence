@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { InfoTip } from "@/components/InfoTip";
 import { Card } from "@/components/ui/Card";
 import { fetchPresetSymbols, fetchSymbols, type SymbolInfo } from "@/lib/api";
 import { useAppStore } from "@/lib/app-store-context";
@@ -13,6 +14,7 @@ import {
   fetchStrategyLabOptions,
   runStrategyLab,
 } from "@/lib/strategy-lab/client";
+import { STRATEGY_LAB_SECTION_DESCRIPTIONS } from "@/lib/strategy-lab/glossary";
 import {
   buildStrategyLabTakeaway,
   formatVndCompact,
@@ -264,7 +266,10 @@ export function StrategyLabPage() {
         <div className="space-y-5">
           {/* Plain-English Takeaway */}
           <div className="space-y-2 rounded-lg border border-hairline bg-raised px-4 py-3.5">
-            <p className="text-sm font-medium text-fg">{takeaway.lead}</p>
+            <p className="flex items-center text-sm font-medium text-fg">
+              <span>{takeaway.lead}</span>
+              <InfoTip text={STRATEGY_LAB_SECTION_DESCRIPTIONS.takeaway} />
+            </p>
             <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-fg-secondary">
               {takeaway.bestXirr && (
                 <span>

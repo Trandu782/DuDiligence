@@ -3,7 +3,23 @@ import { test } from "node:test";
 
 import type { components } from "../schema.ts";
 import { isStrategyLabBetaEnabled } from "./feature.ts";
-import { STRATEGY_LAB_GLOSSARY } from "./glossary.ts";
+import {
+  STRATEGY_LAB_ALLOCATION_AXIS_TIP,
+  STRATEGY_LAB_ALLOCATION_DESCRIPTIONS,
+  STRATEGY_LAB_ALLOCATION_PARAM_DESCRIPTIONS,
+  STRATEGY_LAB_CASH_YIELD_DESCRIPTIONS,
+  STRATEGY_LAB_FUNDING_AXIS_TIP,
+  STRATEGY_LAB_FUNDING_DESCRIPTIONS,
+  STRATEGY_LAB_GLOSSARY,
+  STRATEGY_LAB_LOT_MODE_DESCRIPTIONS,
+  STRATEGY_LAB_REBALANCE_AXIS_TIP,
+  STRATEGY_LAB_REBALANCE_DESCRIPTIONS,
+  STRATEGY_LAB_SECTION_DESCRIPTIONS,
+  STRATEGY_LAB_SETUP_DESCRIPTIONS,
+  STRATEGY_LAB_TREND_FILTER_DESCRIPTIONS,
+  getAllocationDescription,
+  getFundingDescription,
+} from "./glossary.ts";
 import {
   buildStrategyLabTakeaway,
   formatVndCompact,
@@ -143,4 +159,102 @@ test("buildStrategyLabTakeaway compares top strategy against benchmark", () => {
   const msg = buildStrategyLabTakeaway([s1, s2], [bench]);
   assert.match(msg, /Lump Sum led at 140M VND \(40\.0% net\)/);
   assert.match(msg, /25\.0M VND ahead of VNINDEX/);
+});
+
+test("glossary covers all setup, funding, allocation, trend, rebalance, and section descriptions", () => {
+  const setupKeys = [
+    "tickers",
+    "date_range",
+    "total_budget",
+    "lot_mode",
+    "cash_yield",
+    "benchmark",
+  ] as const;
+  for (const key of setupKeys) {
+    assert.ok(STRATEGY_LAB_SETUP_DESCRIPTIONS[key].trim().length > 20, `Missing setup desc: ${key}`);
+  }
+  assert.ok(STRATEGY_LAB_LOT_MODE_DESCRIPTIONS.board_lot_100.trim().length > 10);
+  assert.ok(STRATEGY_LAB_LOT_MODE_DESCRIPTIONS.fractional.trim().length > 10);
+  assert.ok(STRATEGY_LAB_CASH_YIELD_DESCRIPTIONS.zero.trim().length > 10);
+  assert.ok(STRATEGY_LAB_CASH_YIELD_DESCRIPTIONS.risk_free.trim().length > 10);
+
+  const fundingIds = [
+    "lump_sum",
+    "fixed_dca",
+    "contribute_underweight_dca",
+    "dip_boosted_dca",
+    "value_averaging",
+  ] as const;
+  assert.ok(STRATEGY_LAB_FUNDING_AXIS_TIP.trim().length > 20);
+  for (const id of fundingIds) {
+    assert.ok(STRATEGY_LAB_FUNDING_DESCRIPTIONS[id].trim().length > 20, `Missing funding desc: ${id}`);
+  }
+
+  const allocationIds = [
+    "equal_weight",
+    "min_variance",
+    "max_sharpe",
+    "inverse_volatility",
+    "custom_weights",
+    "momentum_top_k",
+    "low_volatility_top_k",
+    "quality_value_top_k",
+  ] as const;
+  assert.ok(STRATEGY_LAB_ALLOCATION_AXIS_TIP.trim().length > 20);
+  for (const id of allocationIds) {
+    assert.ok(
+      STRATEGY_LAB_ALLOCATION_DESCRIPTIONS[id].trim().length > 20,
+      `Missing allocation desc: ${id}`,
+    );
+  }
+  assert.ok(STRATEGY_LAB_ALLOCATION_PARAM_DESCRIPTIONS.lookback_days.trim().length > 10);
+  assert.ok(STRATEGY_LAB_ALLOCATION_PARAM_DESCRIPTIONS.top_k.trim().length > 10);
+
+  const trendScopes = ["disabled", "benchmark", "per_stock"] as const;
+  for (const scope of trendScopes) {
+    assert.ok(
+      STRATEGY_LAB_TREND_FILTER_DESCRIPTIONS[scope].trim().length > 20,
+      `Missing trend desc: ${scope}`,
+    );
+  }
+
+  const rebalanceModes = ["none", "calendar", "threshold_band"] as const;
+  assert.ok(STRATEGY_LAB_REBALANCE_AXIS_TIP.trim().length > 20);
+  for (const mode of rebalanceModes) {
+    assert.ok(
+      STRATEGY_LAB_REBALANCE_DESCRIPTIONS[mode].trim().length > 20,
+      `Missing rebalance desc: ${mode}`,
+    );
+  }
+
+  assert.ok(STRATEGY_LAB_SECTION_DESCRIPTIONS.quick_presets.trim().length > 20);
+  assert.ok(STRATEGY_LAB_SECTION_DESCRIPTIONS.takeaway.trim().length > 20);
+  assert.ok(STRATEGY_LAB_SECTION_DESCRIPTIONS.equity_chart.trim().length > 20);
+  assert.ok(STRATEGY_LAB_SECTION_DESCRIPTIONS.cash_flow_chart.trim().length > 20);
+  assert.ok(STRATEGY_LAB_SECTION_DESCRIPTIONS.drawdown_chart.trim().length > 20);
+  assert.ok(STRATEGY_LAB_SECTION_DESCRIPTIONS.comparison_table.title.trim().length > 5);
+  assert.ok(STRATEGY_LAB_SECTION_DESCRIPTIONS.comparison_table.subtitle.trim().length > 10);
+  assert.ok(STRATEGY_LAB_SECTION_DESCRIPTIONS.comparison_table.tip.trim().length > 20);
+});
+
+test("getFundingDescription and getAllocationDescription prefer local glossary and fall back to API", () => {
+  assert.equal(
+    getFundingDescription("lump_sum", "API override"),
+    STRATEGY_LAB_FUNDING_DESCRIPTIONS.lump_sum,
+  );
+  assert.equal(
+    getFundingDescription("future_backend_schedule", "New API schedule description"),
+    "New API schedule description",
+  );
+  assert.equal(getFundingDescription("unknown_schedule", null), "");
+
+  assert.equal(
+    getAllocationDescription("equal_weight", "API override"),
+    STRATEGY_LAB_ALLOCATION_DESCRIPTIONS.equal_weight,
+  );
+  assert.equal(
+    getAllocationDescription("future_backend_alloc", "New API allocation description"),
+    "New API allocation description",
+  );
+  assert.equal(getAllocationDescription("unknown_alloc", undefined), "");
 });

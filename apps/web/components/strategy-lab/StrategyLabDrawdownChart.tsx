@@ -13,6 +13,7 @@ import {
 } from "recharts";
 
 import { TooltipBox } from "@/components/charts/TooltipBox";
+import { InfoTip } from "@/components/InfoTip";
 import { Card } from "@/components/ui/Card";
 import {
   AXIS_TEXT,
@@ -22,6 +23,7 @@ import {
   formatPercent,
 } from "@/lib/chart-theme";
 import type { StrategyLabRunResponse } from "@/lib/strategy-lab/client";
+import { STRATEGY_LAB_SECTION_DESCRIPTIONS } from "@/lib/strategy-lab/glossary";
 
 import { getSeriesColor } from "./colors";
 
@@ -50,7 +52,10 @@ export function StrategyLabDrawdownChart({ result }: { result: StrategyLabRunRes
     <Card className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-medium text-fg">TWR Drawdown from Peak</h3>
+          <h3 className="flex items-center text-sm font-medium text-fg">
+            TWR Drawdown from Peak
+            <InfoTip text={STRATEGY_LAB_SECTION_DESCRIPTIONS.drawdown_chart} />
+          </h3>
           <p className="text-xs text-fg-muted">
             0% = at peak · lower = deeper peak-to-trough drop on the time-weighted curve.
           </p>

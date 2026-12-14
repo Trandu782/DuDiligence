@@ -13,7 +13,21 @@ import type {
   StrategyLabOptionsResponse,
   StrategySpecRequest,
 } from "@/lib/strategy-lab/client";
-import { STRATEGY_LAB_GLOSSARY } from "@/lib/strategy-lab/glossary";
+import {
+  STRATEGY_LAB_ALLOCATION_AXIS_TIP,
+  STRATEGY_LAB_ALLOCATION_PARAM_DESCRIPTIONS,
+  STRATEGY_LAB_CASH_YIELD_DESCRIPTIONS,
+  STRATEGY_LAB_FUNDING_AXIS_TIP,
+  STRATEGY_LAB_GLOSSARY,
+  STRATEGY_LAB_LOT_MODE_DESCRIPTIONS,
+  STRATEGY_LAB_REBALANCE_AXIS_TIP,
+  STRATEGY_LAB_REBALANCE_DESCRIPTIONS,
+  STRATEGY_LAB_SECTION_DESCRIPTIONS,
+  STRATEGY_LAB_SETUP_DESCRIPTIONS,
+  STRATEGY_LAB_TREND_FILTER_DESCRIPTIONS,
+  getAllocationDescription,
+  getFundingDescription,
+} from "@/lib/strategy-lab/glossary";
 import { STRATEGY_LAB_PRESETS } from "@/lib/strategy-lab/presets";
 
 export type DatePreset = "1Y" | "2Y" | "3Y" | "5Y" | "custom";
@@ -260,8 +274,12 @@ export function StrategyLabControls({
         {/* Ticker Selector */}
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="sl-ticker-input" className="text-xs font-medium text-fg-secondary">
+            <label
+              htmlFor="sl-ticker-input"
+              className="flex items-center text-xs font-medium text-fg-secondary"
+            >
               Tickers (up to {maxStocks})
+              <InfoTip text={STRATEGY_LAB_SETUP_DESCRIPTIONS.tickers} />
             </label>
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -364,7 +382,10 @@ export function StrategyLabControls({
         {/* Date Range, Budget, Lot Mode, Cash Yield, Benchmark */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <div className="space-y-1.5 sm:col-span-2 lg:col-span-2">
-            <span className="text-xs font-medium text-fg-secondary">Date Range</span>
+            <span className="flex items-center text-xs font-medium text-fg-secondary">
+              Date Range
+              <InfoTip text={STRATEGY_LAB_SETUP_DESCRIPTIONS.date_range} />
+            </span>
             <div className="flex flex-wrap gap-1">
               {DATE_PRESETS.map((preset) => (
                 <button
@@ -403,8 +424,12 @@ export function StrategyLabControls({
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="sl-budget" className="text-xs font-medium text-fg-secondary">
+            <label
+              htmlFor="sl-budget"
+              className="flex items-center text-xs font-medium text-fg-secondary"
+            >
               Total Budget (VND)
+              <InfoTip text={STRATEGY_LAB_SETUP_DESCRIPTIONS.total_budget} />
             </label>
             <input
               id="sl-budget"
@@ -420,7 +445,7 @@ export function StrategyLabControls({
           <div className="space-y-1.5">
             <label htmlFor="sl-lot-mode" className="flex items-center text-xs font-medium text-fg-secondary">
               Lot Mode
-              <InfoTip text={STRATEGY_LAB_GLOSSARY.lot_carry_forward.tip} />
+              <InfoTip text={STRATEGY_LAB_SETUP_DESCRIPTIONS.lot_mode} />
             </label>
             <select
               id="sl-lot-mode"
@@ -431,11 +456,18 @@ export function StrategyLabControls({
               <option value="board_lot_100">VN 100-Share Board Lot</option>
               <option value="fractional">Fractional</option>
             </select>
+            <p className="text-[11px] leading-snug text-fg-muted">
+              {STRATEGY_LAB_LOT_MODE_DESCRIPTIONS[lotMode]}
+            </p>
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="sl-cash-yield" className="text-xs font-medium text-fg-secondary">
+            <label
+              htmlFor="sl-cash-yield"
+              className="flex items-center text-xs font-medium text-fg-secondary"
+            >
               Cash Yield
+              <InfoTip text={STRATEGY_LAB_SETUP_DESCRIPTIONS.cash_yield} />
             </label>
             <select
               id="sl-cash-yield"
@@ -446,13 +478,20 @@ export function StrategyLabControls({
               <option value="zero">0% (Idle Cash)</option>
               <option value="risk_free">Risk-Free Rate</option>
             </select>
+            <p className="text-[11px] leading-snug text-fg-muted">
+              {STRATEGY_LAB_CASH_YIELD_DESCRIPTIONS[cashYieldMode]}
+            </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4">
           <div className="flex items-center gap-2">
-            <label htmlFor="sl-benchmark" className="text-xs font-medium text-fg-secondary">
+            <label
+              htmlFor="sl-benchmark"
+              className="flex items-center text-xs font-medium text-fg-secondary"
+            >
               Benchmark
+              <InfoTip text={STRATEGY_LAB_SETUP_DESCRIPTIONS.benchmark} />
             </label>
             <select
               id="sl-benchmark"
@@ -478,7 +517,9 @@ export function StrategyLabControls({
       <Card className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-medium text-fg">Quick Presets</h2>
-          <span className="text-xs text-fg-muted">Click to load a comparison set</span>
+          <span className="text-xs text-fg-muted">
+            {STRATEGY_LAB_SECTION_DESCRIPTIONS.quick_presets}
+          </span>
         </div>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {STRATEGY_LAB_PRESETS.map((preset) => (
@@ -554,6 +595,25 @@ export function StrategyLabControls({
               allocationId === "low_volatility_top_k" ||
               allocationId === "quality_value_top_k";
             const isQualityValue = allocationId === "quality_value_top_k";
+            const selectedFundingOpt = fundingChoices.find((opt) => opt.id === fundingId) as
+              | { id: string; name: string; description?: string | null }
+              | undefined;
+            const selectedAllocationOpt = allocationChoices.find(
+              (opt) => opt.id === allocationId,
+            ) as { id: string; name: string; description?: string | null } | undefined;
+            const fundingDescription = getFundingDescription(
+              fundingId,
+              selectedFundingOpt?.description,
+            );
+            const allocationDescription = getAllocationDescription(
+              allocationId,
+              selectedAllocationOpt?.description,
+            );
+            const trendDescription = trend.enabled
+              ? STRATEGY_LAB_TREND_FILTER_DESCRIPTIONS[trend.scope ?? "benchmark"]
+              : STRATEGY_LAB_TREND_FILTER_DESCRIPTIONS.disabled;
+            const rebalanceDescription =
+              STRATEGY_LAB_REBALANCE_DESCRIPTIONS[rebal.mode ?? "none"];
 
             return (
               <div
@@ -584,8 +644,9 @@ export function StrategyLabControls({
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {/* Axis 1: Funding */}
                   <div className="space-y-1">
-                    <label className="text-[11px] font-medium text-fg-secondary">
+                    <label className="flex items-center text-[11px] font-medium text-fg-secondary">
                       Axis 1: Funding Schedule
+                      <InfoTip text={STRATEGY_LAB_FUNDING_AXIS_TIP} />
                     </label>
                     <select
                       value={fundingId}
@@ -622,15 +683,24 @@ export function StrategyLabControls({
                         <option value="monthly">Monthly</option>
                       </select>
                     )}
+                    {fundingDescription && (
+                      <p className="pt-1 text-[11px] leading-snug text-fg-muted">
+                        {fundingDescription}
+                      </p>
+                    )}
                   </div>
 
                   {/* Axis 2: Allocation */}
                   <div className="space-y-1">
                     <label className="flex items-center text-[11px] font-medium text-fg-secondary">
                       Axis 2: Allocation Strategy
-                      {isQualityValue && (
-                        <InfoTip text={STRATEGY_LAB_GLOSSARY.quality_value_factor.tip} />
-                      )}
+                      <InfoTip
+                        text={
+                          isQualityValue
+                            ? `${STRATEGY_LAB_ALLOCATION_AXIS_TIP} ${STRATEGY_LAB_GLOSSARY.quality_value_factor.tip}`
+                            : STRATEGY_LAB_ALLOCATION_AXIS_TIP
+                        }
+                      />
                     </label>
                     <select
                       value={allocationId}
@@ -651,52 +721,71 @@ export function StrategyLabControls({
                     {(needsLookback || needsTopK) && (
                       <div className="mt-1 flex gap-2">
                         {needsLookback && (
-                          <input
-                            type="number"
-                            aria-label="Lookback days"
-                            min={60}
-                            max={504}
-                            value={Number(allocationParams.lookback_days ?? 126)}
-                            onChange={(e) =>
-                              updateStrategy(idx, {
-                                allocation: {
-                                  id: allocationId,
-                                  params: {
-                                    ...allocationParams,
-                                    lookback_days: Number(e.target.value) || 126,
+                          <div className="flex flex-1 flex-col gap-0.5">
+                            <span className="flex items-center text-[10px] text-fg-muted">
+                              Lookback (days)
+                              <InfoTip
+                                text={STRATEGY_LAB_ALLOCATION_PARAM_DESCRIPTIONS.lookback_days}
+                              />
+                            </span>
+                            <input
+                              type="number"
+                              aria-label="Lookback days"
+                              min={60}
+                              max={504}
+                              value={Number(allocationParams.lookback_days ?? 126)}
+                              onChange={(e) =>
+                                updateStrategy(idx, {
+                                  allocation: {
+                                    id: allocationId,
+                                    params: {
+                                      ...allocationParams,
+                                      lookback_days: Number(e.target.value) || 126,
+                                    },
                                   },
-                                },
-                              })
-                            }
-                            placeholder="Lookback"
-                            title="Lookback trading days"
-                            className={`${inputCompactClass} w-full font-mono tabular-nums`}
-                          />
+                                })
+                              }
+                              placeholder="Lookback"
+                              title={STRATEGY_LAB_ALLOCATION_PARAM_DESCRIPTIONS.lookback_days}
+                              className={`${inputCompactClass} w-full font-mono tabular-nums`}
+                            />
+                          </div>
                         )}
                         {needsTopK && (
-                          <input
-                            type="number"
-                            aria-label="Top K"
-                            min={1}
-                            max={30}
-                            value={Number(allocationParams.top_k ?? 5)}
-                            onChange={(e) =>
-                              updateStrategy(idx, {
-                                allocation: {
-                                  id: allocationId,
-                                  params: {
-                                    ...allocationParams,
-                                    top_k: Number(e.target.value) || 5,
+                          <div className="flex w-24 flex-col gap-0.5">
+                            <span className="flex items-center text-[10px] text-fg-muted">
+                              Top K
+                              <InfoTip text={STRATEGY_LAB_ALLOCATION_PARAM_DESCRIPTIONS.top_k} />
+                            </span>
+                            <input
+                              type="number"
+                              aria-label="Top K"
+                              min={1}
+                              max={30}
+                              value={Number(allocationParams.top_k ?? 5)}
+                              onChange={(e) =>
+                                updateStrategy(idx, {
+                                  allocation: {
+                                    id: allocationId,
+                                    params: {
+                                      ...allocationParams,
+                                      top_k: Number(e.target.value) || 5,
+                                    },
                                   },
-                                },
-                              })
-                            }
-                            placeholder="Top K"
-                            title="Number of top-ranked tickers"
-                            className={`${inputCompactClass} w-20 font-mono tabular-nums`}
-                          />
+                                })
+                              }
+                              placeholder="Top K"
+                              title={STRATEGY_LAB_ALLOCATION_PARAM_DESCRIPTIONS.top_k}
+                              className={`${inputCompactClass} w-full font-mono tabular-nums`}
+                            />
+                          </div>
                         )}
                       </div>
+                    )}
+                    {allocationDescription && (
+                      <p className="pt-1 text-[11px] leading-snug text-fg-muted">
+                        {allocationDescription}
+                      </p>
                     )}
                   </div>
 
@@ -756,12 +845,16 @@ export function StrategyLabControls({
                         />
                       </div>
                     )}
+                    <p className="pt-1 text-[11px] leading-snug text-fg-muted">
+                      {trendDescription}
+                    </p>
                   </div>
 
                   {/* Rebalance Trigger */}
                   <div className="space-y-1">
-                    <label className="text-[11px] font-medium text-fg-secondary">
+                    <label className="flex items-center text-[11px] font-medium text-fg-secondary">
                       Rebalance Trigger
+                      <InfoTip text={STRATEGY_LAB_REBALANCE_AXIS_TIP} />
                     </label>
                     <select
                       value={rebal.mode ?? "none"}
@@ -823,6 +916,9 @@ export function StrategyLabControls({
                         className={`${inputCompactClass} mt-1 w-full font-mono tabular-nums`}
                       />
                     )}
+                    <p className="pt-1 text-[11px] leading-snug text-fg-muted">
+                      {rebalanceDescription}
+                    </p>
                   </div>
                 </div>
               </div>

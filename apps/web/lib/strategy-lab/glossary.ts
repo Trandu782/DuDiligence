@@ -178,3 +178,143 @@ export const STRATEGY_LAB_DISCLAIMERS = {
   adjustedPrice:
     "Adjusted-price approximation: Simulations use split/dividend-adjusted closing prices. Under VN 100-share board-lot mode, lot counts derived from adjusted prices approximate historical unadjusted prices. T+2 settlement, daily price limits, and intraday slippage are not modeled in Beta.",
 } as const;
+
+/**
+ * Plain-English explanations for Global Simulation Setup controls.
+ */
+export const STRATEGY_LAB_SETUP_DESCRIPTIONS = {
+  tickers:
+    "Your shared investment universe (up to 30 VN tickers). Every strategy runs on these exact same stocks for an apples-to-apples comparison.",
+  date_range:
+    "Historical backtest window. Lookback-based strategies (like Min Variance or Momentum) use prior price history before each rebalance date.",
+  total_budget:
+    "Total-Budget Parity: every strategy starts with this exact same VND pool. Lump Sum invests 100% on day 1, while DCA holds undeployed money in Reserve Cash.",
+  lot_mode:
+    "VN 100-Share Board Lot rounds orders to 100-share exchange lots and carries leftover cash forward in Residual Cash. Fractional allows continuous shares for idealized strategy comparison.",
+  cash_yield:
+    "Choose whether undeployed Reserve Cash and leftover Residual Cash earn 0% (idle) or daily interest at the risk-free rate configured in Settings.",
+  benchmark:
+    "Passive market index baseline, auto-simulated as both Lump Sum and Monthly DCA with zero fees or tax for fair comparison against your strategies.",
+} as const;
+
+export const STRATEGY_LAB_LOT_MODE_DESCRIPTIONS = {
+  board_lot_100: "HOSE/HNX/UPCoM 100-share rounding; leftover cash carries forward in Residual Cash.",
+  fractional: "Idealized continuous shares with no rounding leftover for pure strategy comparison.",
+} as const;
+
+export const STRATEGY_LAB_CASH_YIELD_DESCRIPTIONS = {
+  zero: "Idle Reserve and Residual Cash earn 0% interest.",
+  risk_free: "Reserve and Residual Cash accrue daily interest at your Settings risk-free rate.",
+} as const;
+
+/**
+ * Axis 1: Funding Schedule plain-English explanations.
+ */
+export const STRATEGY_LAB_FUNDING_AXIS_TIP =
+  "Controls when and how much VND transfers from Reserve Cash into your deployed portfolio.";
+
+export const STRATEGY_LAB_FUNDING_DESCRIPTIONS = {
+  lump_sum: "Deploys 100% of your total budget on the first trading day (Reserve Cash = 0).",
+  fixed_dca:
+    "Splits your budget into equal periodic contributions (weekly, biweekly, or monthly) from Reserve Cash.",
+  contribute_underweight_dca:
+    "Periodic DCA that directs each new deposit only to underweight stocks—rebalancing via inflows without selling (avoids VN 0.1% sell tax and sell brokerage fees).",
+  dip_boosted_dca:
+    "Combines regular periodic DCA with a tactical cash reserve that deploys extra tranches when the benchmark drops past drawdown thresholds.",
+  value_averaging:
+    "Follows a growing target portfolio value path—investing more when the portfolio lags the path and less (or pausing) when it runs ahead.",
+} as const satisfies Record<string, string>;
+
+/**
+ * Axis 2: Allocation Strategy plain-English explanations.
+ */
+export const STRATEGY_LAB_ALLOCATION_AXIS_TIP =
+  "Controls target portfolio weights across your tickers at each allocation or rebalance event, computed strictly causally using data up to t − 1 (no look-ahead bias).";
+
+export const STRATEGY_LAB_ALLOCATION_DESCRIPTIONS = {
+  equal_weight: "Allocates 1/N equally across all selected tickers.",
+  min_variance:
+    "Solves for the lowest-volatility portfolio using trailing covariance over the lookback window.",
+  max_sharpe:
+    "Targets the highest risk-adjusted return (tangency portfolio) using trailing returns, covariance, and your risk-free rate.",
+  inverse_volatility:
+    "Weights stocks proportionally to 1 / volatility, giving calmer stocks larger allocations.",
+  custom_weights: "Uses fixed user-defined target weights normalized to 100%.",
+  momentum_top_k:
+    "Ranks tickers by trailing return over the lookback window (skipping the most recent month to avoid short-term reversal) and invests in the top K.",
+  low_volatility_top_k:
+    "Ranks tickers by lowest trailing volatility over the lookback window and invests in the calmest K.",
+  quality_value_top_k:
+    "Ranks tickers by high ROE and low positive P/E or P/B with realistic 45/90-day financial statement reporting lags.",
+} as const satisfies Record<string, string>;
+
+export const STRATEGY_LAB_ALLOCATION_PARAM_DESCRIPTIONS = {
+  lookback_days: "Trailing trading days used to estimate historical returns, volatility, or covariance.",
+  top_k: "Number of highest-ranked stocks held in the portfolio.",
+} as const;
+
+/**
+ * Trend Filter Overlay plain-English explanations.
+ */
+export const STRATEGY_LAB_TREND_FILTER_DESCRIPTIONS = {
+  disabled: "Always stays invested according to your allocation strategy (no moving-average exit).",
+  benchmark:
+    "Rotates the entire portfolio to Residual Cash whenever the benchmark closes below its SMA(window).",
+  per_stock:
+    "Rotates each individual stock to cash (or reallocates across remaining risk-on stocks) when that stock closes below its own SMA(window).",
+} as const;
+
+/**
+ * Rebalance Trigger plain-English explanations.
+ */
+export const STRATEGY_LAB_REBALANCE_AXIS_TIP =
+  "Controls when the engine is allowed to actively sell overweight stocks and buy underweight stocks back to target weights (incurring brokerage fees + 0.1% VN sell tax).";
+
+export const STRATEGY_LAB_REBALANCE_DESCRIPTIONS = {
+  none: "Never actively sells existing holdings to rebalance; new DCA inflows still deploy to underweight stocks.",
+  calendar:
+    "Actively rebalances back to target weights on a fixed schedule (Monthly, Quarterly, or Annual); non-rebalance inflows deploy without selling.",
+  threshold_band:
+    "Actively rebalances only when any stock drifts beyond ±drift_band (e.g. 0.05 = ±5 percentage points) from its target weight.",
+} as const satisfies Record<string, string>;
+
+/**
+ * Output card, chart, and section plain-English explanations.
+ */
+export const STRATEGY_LAB_SECTION_DESCRIPTIONS = {
+  quick_presets:
+    "Replaces your strategy slots with a ready-made comparison while keeping your tickers, date range, and budget.",
+  takeaway:
+    "Highlights the top strategy by ending total wealth vs. your benchmark, plus the highest XIRR, smallest max drawdown, and lowest total fee/tax drag.",
+  equity_chart: STRATEGY_LAB_GLOSSARY.xirr_vs_twr.tip,
+  cash_flow_chart:
+    "Breaks down total wealth into three stacked buckets: Deployed Equity (stocks held), Residual Cash (leftover from 100-share lot rounding or trend-filter exits), and Reserve Cash (waiting for scheduled DCA or dip triggers).",
+  drawdown_chart:
+    "Measures peak-to-trough losses on the Time-Weighted Return (TWR) curve, stripping out DCA deposits so market losses aren't masked by new incoming cash.",
+  comparison_table: {
+    title: "Performance & Cost Comparison",
+    subtitle: "Click any column header to sort; hover ? for plain-English definitions",
+    tip: STRATEGY_LAB_GLOSSARY.xirr_vs_twr.tip,
+  },
+} as const;
+
+/**
+ * Resolve a short plain-English description for a funding schedule,
+ * preferring the local glossary and falling back to any API-returned description.
+ */
+export function getFundingDescription(fundingId: string, apiDescription?: string | null): string {
+  const local = STRATEGY_LAB_FUNDING_DESCRIPTIONS[fundingId as keyof typeof STRATEGY_LAB_FUNDING_DESCRIPTIONS];
+  if (local) return local;
+  return apiDescription?.trim() || "";
+}
+
+/**
+ * Resolve a short plain-English description for an allocation strategy,
+ * preferring the local glossary and falling back to any API-returned description.
+ */
+export function getAllocationDescription(allocationId: string, apiDescription?: string | null): string {
+  const local =
+    STRATEGY_LAB_ALLOCATION_DESCRIPTIONS[allocationId as keyof typeof STRATEGY_LAB_ALLOCATION_DESCRIPTIONS];
+  if (local) return local;
+  return apiDescription?.trim() || "";
+}

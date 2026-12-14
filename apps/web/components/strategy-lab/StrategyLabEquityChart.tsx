@@ -13,6 +13,7 @@ import {
 } from "recharts";
 
 import { TooltipBox } from "@/components/charts/TooltipBox";
+import { InfoTip } from "@/components/InfoTip";
 import { Card } from "@/components/ui/Card";
 import {
   AXIS_TEXT,
@@ -24,6 +25,7 @@ import {
   formatSignedPercent,
 } from "@/lib/chart-theme";
 import type { StrategyLabRunResponse } from "@/lib/strategy-lab/client";
+import { STRATEGY_LAB_SECTION_DESCRIPTIONS } from "@/lib/strategy-lab/glossary";
 import { formatVndCompact } from "@/lib/strategy-lab/helpers";
 
 import { CONTRIBUTED_CASH_COLOR, getSeriesColor } from "./colors";
@@ -72,8 +74,9 @@ export function StrategyLabEquityChart({ result }: { result: StrategyLabRunRespo
     <Card className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-sm font-medium text-fg">
+          <h3 className="flex items-center text-sm font-medium text-fg">
             {mode === "wealth_vnd" ? "Total Wealth (VND)" : "TWR Growth of 100"}
+            <InfoTip text={STRATEGY_LAB_SECTION_DESCRIPTIONS.equity_chart} />
           </h3>
           <p className="text-xs text-fg-muted">
             {mode === "wealth_vnd"
