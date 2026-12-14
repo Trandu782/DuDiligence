@@ -136,6 +136,16 @@ class SectorSummaryItem(BaseModel):
     total_value: float
 
 
+class ExchangeAnalyticsBlock(BaseModel):
+    """Per-exchange intraday breadth, liquidity, and foreign flow rollup."""
+
+    model_config = ConfigDict(frozen=True)
+
+    breadth: BreadthBlock = Field(default_factory=BreadthBlock)
+    liquidity: LiquidityBlock = Field(default_factory=LiquidityBlock)
+    foreign_flow: ForeignFlowBlock = Field(default_factory=ForeignFlowBlock)
+
+
 class IntradayAnalyticsBlocks(BaseModel):
     """Pre-aggregated intraday analytics attached to every snapshot."""
 
@@ -145,6 +155,49 @@ class IntradayAnalyticsBlocks(BaseModel):
     liquidity: LiquidityBlock = Field(default_factory=LiquidityBlock)
     foreign_flow: ForeignFlowBlock = Field(default_factory=ForeignFlowBlock)
     sector_summary: list[SectorSummaryItem] = Field(default_factory=list)
+    by_exchange: dict[str, ExchangeAnalyticsBlock] = Field(default_factory=dict)
+
+
+class RawIntradayIndexQuote(BaseModel):
+    """Normalized provider-level market index quote before snapshot enrichment."""
+
+    model_config = ConfigDict(frozen=True)
+
+    code: str
+    value: float = 0.0
+    ref_value: float = 0.0
+    change: float = 0.0
+    change_pct: float = 0.0
+    high: float = 0.0
+    low: float = 0.0
+    total_volume: int = 0
+    total_value: float = 0.0
+    advancers: int = 0
+    decliners: int = 0
+    unchanged: int = 0
+
+
+class IntradayIndexQuote(BaseModel):
+    """Enriched, immutable intraday quote for a canonical Vietnam benchmark index."""
+
+    model_config = ConfigDict(frozen=True)
+
+    code: str
+    name: str
+    exchange: str
+    value: float
+    ref_value: float
+    change: float
+    change_pct: float
+    high: float
+    low: float
+    total_volume: int
+    total_value: float
+    advancers: int
+    decliners: int
+    unchanged: int
+    is_provisional: bool
+    updated_at: datetime
 
 
 class IntradaySnapshot(BaseModel):
@@ -157,6 +210,7 @@ class IntradaySnapshot(BaseModel):
     provider_used: str | None = None
     is_provisional: bool = False
     quotes: dict[str, IntradayQuote] = Field(default_factory=dict)
+    indices: list[IntradayIndexQuote] = Field(default_factory=list)
     blocks: IntradayAnalyticsBlocks = Field(default_factory=IntradayAnalyticsBlocks)
     stale_seconds: float = 0.0
     error_count: int = 0
@@ -164,12 +218,15 @@ class IntradaySnapshot(BaseModel):
 
 __all__ = [
     "BreadthBlock",
+    "ExchangeAnalyticsBlock",
     "ForeignFlowBlock",
     "IntradayAnalyticsBlocks",
+    "IntradayIndexQuote",
     "IntradayQuote",
     "IntradaySnapshot",
     "LiquidityBlock",
     "MinuteBar",
+    "RawIntradayIndexQuote",
     "RawIntradayQuote",
     "SectorSummaryItem",
     "SessionPhase",

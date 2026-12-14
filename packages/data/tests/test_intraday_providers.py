@@ -15,8 +15,11 @@ from data.v2.intraday.providers import (
     SsiBoardProvider,
     VciBoardProvider,
     VpsBoardProvider,
+    parse_ssi_index_payload,
     parse_ssi_payload,
+    parse_vci_index_payload,
     parse_vci_payload,
+    parse_vps_index_payload,
     parse_vps_payload,
 )
 from data.v2.intraday.stream_pure import compute_effective_price
@@ -276,3 +279,161 @@ def test_failover_raises_when_all_providers_fail() -> None:
 
     with pytest.raises(IntradayProviderError, match="All intraday providers failed"):
         asyncio.run(_run())
+
+
+VPS_INDEX_FIXTURE: list[dict[str, Any]] = [
+    {
+        "mc": "10",
+        "cIndex": 1662.02,
+        "oIndex": 1660.10,
+        "vol": 559_534_683,
+        "value": 12_743_245.033,  # millions of VND -> 12,743,245,033,000 VND
+        "ot": "1.92|0.12%|12743245.033|155|161|65",
+    },
+    {
+        "mc": "11",
+        "cIndex": 1765.40,
+        "oIndex": 1755.96,
+        "vol": 232_533_310,
+        "value": 6_958_251.388,
+        "ot": "9.44|0.54%|6958251.388|16|8|6",
+    },
+    {
+        "mc": "02",
+        "cIndex": 228.32,
+        "oIndex": 226.83,
+        "vol": 48_868_475,
+        "value": 623_383.212,
+        "ot": "1.49|0.66%|623383.212|48|61|66",
+    },
+    {
+        "mc": "03",
+        "cIndex": 119.48,
+        "oIndex": 119.24,
+        "vol": 26_110_373,
+        "value": 456_039.984,
+        "ot": "0.24|0.20%|456039.984|98|89|75",
+    },
+    # Unknown market code should be ignored
+    {"mc": "99", "cIndex": 100.0, "oIndex": 100.0},
+]
+
+SSI_INDEX_FIXTURE: dict[str, Any] = {
+    "code": "SUCCESS",
+    "data": [
+        {
+            "indexId": "VNINDEX",
+            "indexValue": 1662.02,
+            "prevIndexValue": 1660.10,
+            "change": 1.92,
+            "changePercent": 0.12,
+            "chartHigh": 1679.17,
+            "chartLow": 1646.60,
+            "allQty": 559_534_683,
+            "allValue": 12_743_245_033_370,  # native VND
+            "advances": 155,
+            "declines": 161,
+            "nochanges": 65,
+        },
+        {
+            "indexId": "HNXUpcomIndex",
+            "indexValue": 119.48,
+            "prevIndexValue": 119.24,
+            "change": 0.24,
+            "changePercent": 0.20,
+            "chartHigh": 119.74,
+            "chartLow": 119.26,
+            "allQty": 26_110_373,
+            "allValue": 456_039_984_200,
+            "advances": 98,
+            "declines": 89,
+            "nochanges": 75,
+        },
+    ],
+}
+
+VCI_INDEX_FIXTURE: list[dict[str, Any]] = [
+    {
+        "symbol": "VNINDEX",
+        "price": 1662.02,
+        "refPrice": 1660.10,
+        "change": 1.92,
+        "changePercent": 0.1157,
+        "totalShares": 559_534_683,
+        "totalValue": 12_743_245.03337,  # millions of VND -> 12,743,245,033,370 VND
+        "totalStockIncrease": 155,
+        "totalStockDecline": 161,
+        "totalStockNoChange": 65,
+    },
+    {
+        "symbol": "HNXIndex",
+        "price": 228.32,
+        "refPrice": 226.83,
+        "change": 1.49,
+        "changePercent": 0.6569,
+        "totalShares": 48_868_475,
+        "totalValue": 623_383.2119,
+        "totalStockIncrease": 48,
+        "totalStockDecline": 61,
+        "totalStockNoChange": 66,
+    },
+]
+
+
+def test_parse_index_payloads_unit_normalization() -> None:
+    vps_indices = parse_vps_index_payload(VPS_INDEX_FIXTURE)
+    assert [idx.code for idx in vps_indices] == ["VNINDEX", "VN30", "HNXINDEX", "UPCOMINDEX"]
+    vni_vps = vps_indices[0]
+    assert vni_vps.value == 1662.02
+    assert vni_vps.ref_value == 1660.10
+    assert vni_vps.change == 1.92
+    assert vni_vps.change_pct == 0.12
+    assert vni_vps.total_volume == 559_534_683
+    assert vni_vps.total_value == pytest.approx(12_743_245_033_000.0)
+    assert (vni_vps.advancers, vni_vps.decliners, vni_vps.unchanged) == (155, 161, 65)
+
+    ssi_indices = parse_ssi_index_payload(SSI_INDEX_FIXTURE)
+    assert [idx.code for idx in ssi_indices] == ["VNINDEX", "UPCOMINDEX"]
+    vni_ssi = ssi_indices[0]
+    assert vni_ssi.high == 1679.17
+    assert vni_ssi.low == 1646.60
+    assert vni_ssi.total_volume == 559_534_683
+    assert vni_ssi.total_value == 12_743_245_033_370.0
+    assert (vni_ssi.advancers, vni_ssi.decliners, vni_ssi.unchanged) == (155, 161, 65)
+
+    vci_indices = parse_vci_index_payload(VCI_INDEX_FIXTURE)
+    assert [idx.code for idx in vci_indices] == ["VNINDEX", "HNXINDEX"]
+    vni_vci = vci_indices[0]
+    assert vni_vci.value == 1662.02
+    assert vni_vci.change_pct == 0.12
+    assert vni_vci.total_volume == 559_534_683
+    assert vni_vci.total_value == pytest.approx(12_743_245_033_370.0)
+    assert (vni_vci.advancers, vni_vci.decliners, vni_vci.unchanged) == (155, 161, 65)
+
+
+def test_index_failover_vps_to_ssi_to_vci() -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        calls.append(url)
+        if "vps.com.vn" in url:
+            return httpx.Response(503, text="vps down")
+        if "ssi.com.vn" in url:
+            return httpx.Response(500, text="ssi down")
+        if "vietcap.com.vn" in url:
+            return httpx.Response(200, json=VCI_INDEX_FIXTURE)
+        return httpx.Response(404)
+
+    settings = IntradaySettings(retry_attempts=0, retry_backoff_seconds=0.0)
+
+    async def _run() -> tuple[str, list[Any]]:
+        transport = httpx.MockTransport(handler)
+        async with httpx.AsyncClient(transport=transport) as client:
+            chain = FailoverIntradayProvider.default(settings, client=client)
+            return await chain.fetch_indices()
+
+    provider_id, indices = asyncio.run(_run())
+    assert provider_id == "vci"
+    assert [idx.code for idx in indices] == ["VNINDEX", "HNXINDEX"]
+    assert len(calls) == 3

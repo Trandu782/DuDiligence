@@ -7,7 +7,7 @@ from datetime import date, datetime
 import pytest
 
 from data.calendar import VIETNAM_UTC_OFFSET
-from data.v2.intraday.schemas import RawIntradayQuote
+from data.v2.intraday.schemas import RawIntradayIndexQuote, RawIntradayQuote
 from data.v2.intraday.snapshot_store import IntradaySnapshotStore
 from data.v2.intraday.stream_pure import (
     classify_session_phase,
@@ -150,6 +150,14 @@ def test_reduce_snapshot_immutability_blocks_and_settlement() -> None:
     assert [s.sector for s in snap1.blocks.sector_summary] == ["Banks", "Technology"]
     assert snap1.blocks.sector_summary[0].ticker_count == 2
     assert snap1.blocks.sector_summary[0].avg_change_pct == pytest.approx(3.5)
+
+    # Verify per-exchange rollups always include canonical keys
+    assert set(snap1.blocks.by_exchange.keys()) == {"HOSE", "HNX", "UPCOM"}
+    assert snap1.blocks.by_exchange["HOSE"].breadth.total_tickers == 3
+    assert snap1.blocks.by_exchange["HOSE"].liquidity.total_volume == 150_000
+    assert snap1.blocks.by_exchange["HOSE"].foreign_flow.net_volume == 10_000
+    assert snap1.blocks.by_exchange["HNX"].breadth.total_tickers == 0
+    assert snap1.blocks.by_exchange["UPCOM"].breadth.total_tickers == 0
 
     # Transition to CLOSED (14:46 ICT) with partial update: previous snapshot remains untouched.
     t2 = _ict(2026, 11, 25, 14, 46)
@@ -306,3 +314,146 @@ def test_minute_bars_provisional_to_settled_and_store_rollover() -> None:
     )
     assert len(capped) == 1
     assert capped[0].minute_ts == _ict(2026, 11, 26, 9, 16, 0)
+
+
+def test_by_exchange_normalizes_hsx_and_upcom_aliases() -> None:
+    universe = UniverseSymbolSet.from_metas(
+        [
+            SymbolMeta(symbol="AAA", exchange="HSX", sector="Materials"),
+            SymbolMeta(symbol="BBB", exchange="HOSE", sector="Banks"),
+            SymbolMeta(symbol="CCC", exchange="hnx", sector="Oil & Gas"),
+            SymbolMeta(symbol="DDD", exchange="UPCoM", sector="Consumer"),
+            SymbolMeta(symbol="EEE", exchange="upcom", sector="Consumer"),
+        ]
+    )
+    raw_batch = [
+        RawIntradayQuote(
+            symbol="AAA",
+            ref_price=10_000,
+            last_price=10_500,
+            total_volume=1_000,
+            total_value=10_500_000,
+            avg_price=10_500,
+            foreign_buy_vol=200,
+            foreign_sell_vol=50,
+        ),
+        RawIntradayQuote(
+            symbol="BBB",
+            ref_price=20_000,
+            last_price=19_000,
+            total_volume=2_000,
+            total_value=38_000_000,
+            avg_price=19_000,
+            foreign_buy_vol=0,
+            foreign_sell_vol=100,
+        ),
+        RawIntradayQuote(
+            symbol="CCC",
+            ref_price=30_000,
+            last_price=30_000,
+            total_volume=500,
+            total_value=15_000_000,
+            avg_price=30_000,
+        ),
+        RawIntradayQuote(
+            symbol="DDD",
+            ref_price=5_000,
+            last_price=5_500,
+            total_volume=400,
+            total_value=2_200_000,
+            avg_price=5_500,
+            foreign_buy_vol=40,
+            foreign_sell_vol=10,
+        ),
+        RawIntradayQuote(
+            symbol="EEE",
+            ref_price=8_000,
+            last_price=7_500,
+            total_volume=600,
+            total_value=4_500_000,
+            avg_price=7_500,
+            foreign_buy_vol=10,
+            foreign_sell_vol=60,
+        ),
+    ]
+    snap = reduce_snapshot(
+        None, raw_batch, universe, _ict(2026, 11, 25, 10, 0), "CONTINUOUS_AM", provider_used="vps"
+    )
+    by_ex = snap.blocks.by_exchange
+    assert set(by_ex.keys()) == {"HOSE", "HNX", "UPCOM"}
+
+    hose = by_ex["HOSE"]
+    assert hose.breadth.total_tickers == 2
+    assert hose.breadth.advancers == 1
+    assert hose.breadth.decliners == 1
+    assert hose.liquidity.total_volume == 3_000
+    assert hose.liquidity.total_value == 48_500_000.0
+    assert hose.foreign_flow.buy_volume == 200
+    assert hose.foreign_flow.sell_volume == 150
+    assert hose.foreign_flow.net_volume == 50
+
+    hnx = by_ex["HNX"]
+    assert hnx.breadth.total_tickers == 1
+    assert hnx.breadth.unchanged == 1
+    assert hnx.liquidity.total_volume == 500
+    assert hnx.liquidity.total_value == 15_000_000.0
+
+    upcom = by_ex["UPCOM"]
+    assert upcom.breadth.total_tickers == 2
+    assert upcom.breadth.advancers == 1
+    assert upcom.breadth.decliners == 1
+    assert upcom.liquidity.total_volume == 1_000
+    assert upcom.liquidity.total_value == 6_700_000.0
+    assert upcom.foreign_flow.buy_volume == 50
+    assert upcom.foreign_flow.sell_volume == 70
+    assert upcom.foreign_flow.net_volume == -20
+
+    # Per-exchange rollups sum to the top-level totals
+    assert sum(b.breadth.total_tickers for b in by_ex.values()) == snap.blocks.breadth.total_tickers
+    assert sum(b.liquidity.total_volume for b in by_ex.values()) == snap.blocks.liquidity.total_volume
+    assert sum(b.liquidity.total_value for b in by_ex.values()) == pytest.approx(
+        snap.blocks.liquidity.total_value
+    )
+    assert sum(b.foreign_flow.net_volume for b in by_ex.values()) == snap.blocks.foreign_flow.net_volume
+
+
+def test_reduce_snapshot_orders_indices_and_retains_on_failure() -> None:
+    universe = _sample_universe()
+    raw_quotes = [RawIntradayQuote(symbol="VCB", ref_price=50_000, last_price=51_000)]
+    # Provide indices out of canonical order + one unknown code
+    raw_indices = [
+        RawIntradayIndexQuote(code="UPCOMINDEX", value=119.48, ref_value=119.24, change=0.24, change_pct=0.2),
+        RawIntradayIndexQuote(code="HNXINDEX", value=228.32, ref_value=226.83, change=1.49, change_pct=0.66),
+        RawIntradayIndexQuote(code="VN30", value=1765.40, ref_value=1755.96, change=9.44, change_pct=0.54),
+        RawIntradayIndexQuote(code="VNINDEX", value=1662.02, ref_value=1660.10, change=1.92, change_pct=0.12),
+        RawIntradayIndexQuote(code="UNKNOWN", value=10.0, ref_value=10.0),
+    ]
+
+    snap1 = reduce_snapshot(
+        None,
+        raw_quotes,
+        universe,
+        _ict(2026, 11, 25, 10, 0),
+        "CONTINUOUS_AM",
+        provider_used="vps",
+        raw_indices=raw_indices,
+    )
+    assert [idx.code for idx in snap1.indices] == ["VNINDEX", "VN30", "HNXINDEX", "UPCOMINDEX"]
+    assert [idx.name for idx in snap1.indices] == ["VN-Index", "VN30", "HNX-Index", "UPCoM-Index"]
+    assert [idx.exchange for idx in snap1.indices] == ["HOSE", "HOSE", "HNX", "UPCoM"]
+    assert all(idx.is_provisional is True for idx in snap1.indices)
+
+    # Next poll where index provider fails (raw_indices=None) during CLOSED phase:
+    # last-known indices are retained and transitioned to settled (is_provisional=False).
+    snap2 = reduce_snapshot(
+        snap1,
+        raw_quotes,
+        universe,
+        _ict(2026, 11, 25, 14, 50),
+        "CLOSED",
+        provider_used="vps",
+        raw_indices=None,
+    )
+    assert [idx.code for idx in snap2.indices] == ["VNINDEX", "VN30", "HNXINDEX", "UPCOMINDEX"]
+    assert all(idx.is_provisional is False for idx in snap2.indices)
+    assert snap2.indices[0].value == 1662.02

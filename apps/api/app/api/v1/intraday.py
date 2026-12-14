@@ -18,6 +18,7 @@ from data.v2.intraday.config import IntradaySettings
 from data.v2.intraday.poller import IntradayPoller
 from data.v2.intraday.schemas import (
     IntradayAnalyticsBlocks,
+    IntradayIndexQuote,
     IntradayQuote,
     IntradaySnapshot,
     MinuteBar,
@@ -33,6 +34,8 @@ BoardSortField = Literal[
     "effective_price",
     "change",
     "change_pct",
+    "high_price",
+    "low_price",
     "total_volume",
     "total_value",
     "foreign_net_vol",
@@ -64,6 +67,7 @@ class IntradayBoardResponse(BaseModel):
     total_count: int = 0
     filtered_count: int = 0
     items: list[IntradayQuote] = Field(default_factory=list)
+    indices: list[IntradayIndexQuote] = Field(default_factory=list)
     blocks: IntradayAnalyticsBlocks = Field(default_factory=IntradayAnalyticsBlocks)
 
 
@@ -267,6 +271,7 @@ async def get_intraday_board(
         total_count=len(all_quotes),
         filtered_count=len(sorted_items),
         items=sorted_items,
+        indices=snapshot.indices,
         blocks=snapshot.blocks,
     )
 

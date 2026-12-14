@@ -31,10 +31,18 @@ from data.v2.intraday.providers.base import (
     safe_float,
     safe_int,
 )
-from data.v2.intraday.schemas import RawIntradayQuote
+from data.v2.intraday.schemas import RawIntradayIndexQuote, RawIntradayQuote
 
 _VPS_PRICE_MULTIPLIER = 1_000.0
 _VPS_VOLUME_MULTIPLIER = 10
+_VPS_INDEX_VALUE_MULTIPLIER = 1_000_000.0
+_VPS_INDEX_IDS: tuple[str, ...] = ("10", "11", "02", "03")
+_VPS_INDEX_CODE_MAP: dict[str, str] = {
+    "10": "VNINDEX",
+    "11": "VN30",
+    "02": "HNXINDEX",
+    "03": "UPCOMINDEX",
+}
 
 
 def _parse_vps_level(raw_level: Any) -> tuple[float, int] | None:
@@ -123,6 +131,77 @@ def parse_vps_payload(payload: Any) -> list[RawIntradayQuote]:
     return quotes
 
 
+def parse_vps_index_payload(payload: Any) -> list[RawIntradayIndexQuote]:
+    """Parse a VPS ``getlistindexdetail`` JSON list into :class:`RawIntradayIndexQuote`s.
+
+    Verified unit conversions (cross-checked against SSI iBoard & VCI live data):
+    - ``cIndex`` / ``oIndex``: index points (multiplier ``1``).
+    - ``vol``: native shares (multiplier ``1``).
+    - ``value``: millions of VND -> multiply by ``1_000_000`` to normalize to VND.
+    - ``ot``: pipe-delimited ``change|change_pct%|value|advancers|decliners|unchanged``.
+    """
+    if not isinstance(payload, list):
+        raise IntradayProviderError("VPS index payload is not a JSON list.")
+
+    indices: list[RawIntradayIndexQuote] = []
+    for item in payload:
+        if not isinstance(item, Mapping):
+            continue
+        raw_mc = str(item.get("mc") or item.get("hashValue") or "").strip()
+        code = _VPS_INDEX_CODE_MAP.get(raw_mc)
+        if code is None:
+            continue
+
+        value = round(safe_float(item.get("cIndex")), 2)
+        ref_value = round(safe_float(item.get("oIndex")), 2)
+        high = round(safe_float(item.get("highIndex") or item.get("high")), 2)
+        low = round(safe_float(item.get("lowIndex") or item.get("low")), 2)
+
+        change = 0.0
+        change_pct = 0.0
+        advancers = 0
+        decliners = 0
+        unchanged = 0
+
+        raw_ot = item.get("ot")
+        if isinstance(raw_ot, str) and "|" in raw_ot:
+            parts = raw_ot.split("|")
+            if len(parts) >= 1:
+                change = round(safe_float(parts[0]), 2)
+            if len(parts) >= 2:
+                change_pct = round(safe_float(parts[1].replace("%", "")), 2)
+            if len(parts) >= 4:
+                advancers = max(0, safe_int(parts[3]))
+            if len(parts) >= 5:
+                decliners = max(0, safe_int(parts[4]))
+            if len(parts) >= 6:
+                unchanged = max(0, safe_int(parts[5]))
+        elif value > 0 and ref_value > 0:
+            change = round(value - ref_value, 2)
+            change_pct = round((change / ref_value) * 100.0, 2)
+
+        total_volume = max(0, safe_int(item.get("vol")))
+        total_value = max(0.0, round(safe_float(item.get("value")) * _VPS_INDEX_VALUE_MULTIPLIER, 2))
+
+        indices.append(
+            RawIntradayIndexQuote(
+                code=code,
+                value=value,
+                ref_value=ref_value,
+                change=change,
+                change_pct=change_pct,
+                high=high,
+                low=low,
+                total_volume=total_volume,
+                total_value=total_value,
+                advancers=advancers,
+                decliners=decliners,
+                unchanged=unchanged,
+            )
+        )
+    return indices
+
+
 class VpsBoardProvider:
     """Primary batch board provider backed by VPS public price board."""
 
@@ -176,5 +255,33 @@ class VpsBoardProvider:
             combined.extend(batch_quotes)
         return combined
 
+    async def fetch_indices(self) -> list[RawIntradayIndexQuote]:
+        """Fetch live quotes for Vietnam's 4 canonical benchmark indices in one GET."""
+        headers = {"User-Agent": self._settings.user_agent, "Accept": "application/json"}
+        url = f"{self._settings.vps_index_url.rstrip('/')}/{','.join(_VPS_INDEX_IDS)}"
 
-__all__ = ["VpsBoardProvider", "parse_vps_payload"]
+        if self._client is not None:
+            payload = await request_json_with_backoff(
+                self._client,
+                "GET",
+                url,
+                headers=headers,
+                timeout_seconds=self._settings.request_timeout_seconds,
+                retry_attempts=self._settings.retry_attempts,
+                backoff_seconds=self._settings.retry_backoff_seconds,
+            )
+        else:
+            async with httpx.AsyncClient() as http:
+                payload = await request_json_with_backoff(
+                    http,
+                    "GET",
+                    url,
+                    headers=headers,
+                    timeout_seconds=self._settings.request_timeout_seconds,
+                    retry_attempts=self._settings.retry_attempts,
+                    backoff_seconds=self._settings.retry_backoff_seconds,
+                )
+        return parse_vps_index_payload(payload)
+
+
+__all__ = ["VpsBoardProvider", "parse_vps_index_payload", "parse_vps_payload"]

@@ -1,5 +1,7 @@
 "use client";
 
+import { memo } from "react";
+
 import { Card } from "@/components/ui/Card";
 import {
   formatCompactVndValue,
@@ -7,7 +9,7 @@ import {
   type SectorSummaryItem,
 } from "@/lib/intraday";
 
-export function IntradaySectorStrip({
+export const IntradaySectorStrip = memo(function IntradaySectorStrip({
   sectors,
   selectedSector,
   onSelectSector,
@@ -81,4 +83,4 @@ export function IntradaySectorStrip({
       </div>
     </Card>
   );
-}
+});

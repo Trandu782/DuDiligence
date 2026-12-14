@@ -22,6 +22,8 @@ export type BoardSortField =
   | "effective_price"
   | "change"
   | "change_pct"
+  | "high_price"
+  | "low_price"
   | "total_volume"
   | "total_value"
   | "foreign_net_vol";
@@ -95,11 +97,18 @@ export interface SectorSummaryItem {
   total_value: number;
 }
 
+export interface ExchangeAnalyticsBlock {
+  breadth: BreadthBlock;
+  liquidity: LiquidityBlock;
+  foreign_flow: ForeignFlowBlock;
+}
+
 export interface IntradayAnalyticsBlocks {
   breadth: BreadthBlock;
   liquidity: LiquidityBlock;
   foreign_flow: ForeignFlowBlock;
   sector_summary: SectorSummaryItem[];
+  by_exchange?: Record<string, ExchangeAnalyticsBlock>;
 }
 
 export interface IntradayStatusResponse {
@@ -113,6 +122,25 @@ export interface IntradayStatusResponse {
   error_count: number;
 }
 
+export interface IntradayIndexQuote {
+  code: string;
+  name: string;
+  exchange: string;
+  value: number;
+  ref_value: number;
+  change: number;
+  change_pct: number;
+  high: number;
+  low: number;
+  total_volume: number;
+  total_value: number;
+  advancers: number;
+  decliners: number;
+  unchanged: number;
+  is_provisional: boolean;
+  updated_at: string;
+}
+
 export interface IntradayBoardResponse {
   as_of: string | null;
   session_phase: SessionPhase;
@@ -122,6 +150,7 @@ export interface IntradayBoardResponse {
   total_count: number;
   filtered_count: number;
   items: IntradayQuote[];
+  indices: IntradayIndexQuote[];
   blocks: IntradayAnalyticsBlocks;
 }
 
@@ -233,6 +262,39 @@ export type VnPriceTone = "ceiling" | "floor" | "up" | "down" | "ref";
 
 const ACTIVE_PHASES = new Set<SessionPhase>(["ATO", "CONTINUOUS_AM", "CONTINUOUS_PM", "ATC"]);
 const INTEGER_FMT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+const INDEX_FMT = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+export const CANONICAL_INDEX_CODES = ["VNINDEX", "VN30", "HNXINDEX", "UPCOMINDEX"] as const;
+export const DEFAULT_VISIBLE_INDICES: readonly string[] = ["VNINDEX", "VN30"];
+
+export function sanitizeVisibleIndices(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [...DEFAULT_VISIBLE_INDICES];
+  const allowed = new Set<string>(CANONICAL_INDEX_CODES);
+  const picked = new Set<string>();
+  for (const item of raw) {
+    if (typeof item === "string") {
+      const code = item.trim().toUpperCase();
+      if (allowed.has(code)) picked.add(code);
+    }
+  }
+  const ordered = CANONICAL_INDEX_CODES.filter((code) => picked.has(code));
+  return ordered.length > 0 ? ordered : [...DEFAULT_VISIBLE_INDICES];
+}
+
+export function formatIndexPoints(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return "\u2014";
+  return INDEX_FMT.format(value);
+}
+
+export function formatSignedIndexPoints(value: number): string {
+  if (!Number.isFinite(value)) return "\u2014";
+  if (Math.abs(value) < 0.005) return "0.00";
+  const prefix = value > 0 ? "+" : "";
+  return `${prefix}${INDEX_FMT.format(value)}`;
+}
 
 /**
  * Classify a quote into Vietnamese stock board color conventions:
@@ -375,48 +437,133 @@ export function formatMinuteTick(iso: string): string {
   }).format(parsed);
 }
 
-export function filterAndSortBoardItems(
-  items: readonly IntradayQuote[],
-  options: {
-    search?: string;
-    sector?: string | null;
-    exchange?: string | null;
-    sortBy?: BoardSortField;
-    sortDir?: SortDirection;
-  },
+export interface IndexedIntradayQuote {
+  quote: IntradayQuote;
+  symbolLower: string;
+  sectorLower: string;
+  sectorFilterKey: string;
+  exchangeUpper: string;
+}
+
+export interface BoardFilterSortOptions {
+  search?: string;
+  sector?: string | null;
+  exchange?: string | null;
+  sortBy?: BoardSortField;
+  sortDir?: SortDirection;
+}
+
+export function indexIntradayQuotes(items: readonly IntradayQuote[]): IndexedIntradayQuote[] {
+  return items.map((quote) => {
+    const sectorLower = (quote.sector ?? "").toLowerCase();
+    return {
+      quote,
+      symbolLower: quote.symbol.toLowerCase(),
+      sectorLower,
+      sectorFilterKey: sectorLower || "unclassified",
+      exchangeUpper: quote.exchange.toUpperCase(),
+    };
+  });
+}
+
+function compareQuotes(
+  a: IntradayQuote,
+  b: IntradayQuote,
+  sortBy: BoardSortField,
+  multiplier: 1 | -1,
+): number {
+  if (sortBy === "symbol") {
+    return (a.symbol < b.symbol ? -1 : a.symbol > b.symbol ? 1 : 0) * multiplier;
+  }
+  const diff = a[sortBy] - b[sortBy];
+  if (diff !== 0) {
+    return diff * multiplier;
+  }
+  return (a.symbol < b.symbol ? -1 : a.symbol > b.symbol ? 1 : 0) * multiplier;
+}
+
+export function filterAndSortIndexedBoardItems(
+  indexedItems: readonly IndexedIntradayQuote[],
+  options: BoardFilterSortOptions,
 ): IntradayQuote[] {
   const searchNeedle = (options.search ?? "").trim().toLowerCase();
   const sectorFilter = (options.sector ?? "").trim().toLowerCase();
   const exchangeFilter = (options.exchange ?? "").trim().toUpperCase();
+  const hasExchangeFilter = Boolean(exchangeFilter && exchangeFilter !== "ALL");
   const sortBy = options.sortBy ?? "total_value";
   const sortDir = options.sortDir ?? "desc";
 
-  const filtered = items.filter((quote) => {
-    if (exchangeFilter && exchangeFilter !== "ALL" && quote.exchange.toUpperCase() !== exchangeFilter) {
-      return false;
+  const filtered: IntradayQuote[] = [];
+  for (let i = 0; i < indexedItems.length; i += 1) {
+    const entry = indexedItems[i];
+    if (hasExchangeFilter && entry.exchangeUpper !== exchangeFilter) {
+      continue;
     }
-    if (sectorFilter && (quote.sector ?? "Unclassified").toLowerCase() !== sectorFilter) {
-      return false;
+    if (sectorFilter && entry.sectorFilterKey !== sectorFilter) {
+      continue;
     }
-    if (searchNeedle) {
-      const symMatch = quote.symbol.toLowerCase().includes(searchNeedle);
-      const secMatch = (quote.sector ?? "").toLowerCase().includes(searchNeedle);
-      if (!symMatch && !secMatch) return false;
+    if (
+      searchNeedle &&
+      !entry.symbolLower.includes(searchNeedle) &&
+      !entry.sectorLower.includes(searchNeedle)
+    ) {
+      continue;
     }
-    return true;
-  });
+    filtered.push(entry.quote);
+  }
 
   const multiplier = sortDir === "asc" ? 1 : -1;
-  return [...filtered].sort((a, b) => {
-    if (sortBy === "symbol") {
-      return a.symbol.localeCompare(b.symbol) * multiplier;
-    }
-    const diff = a[sortBy] - b[sortBy];
-    if (diff !== 0) {
-      return diff * multiplier;
-    }
-    return a.symbol.localeCompare(b.symbol) * multiplier;
-  });
+  return filtered.sort((a, b) => compareQuotes(a, b, sortBy, multiplier));
+}
+
+export function filterAndSortBoardItems(
+  items: readonly IntradayQuote[],
+  options: BoardFilterSortOptions,
+): IntradayQuote[] {
+  return filterAndSortIndexedBoardItems(indexIntradayQuotes(items), options);
+}
+
+export interface VirtualWindow {
+  startIndex: number;
+  endIndex: number;
+  topSpacerHeight: number;
+  bottomSpacerHeight: number;
+}
+
+export function computeVirtualWindow(params: {
+  totalCount: number;
+  scrollTop: number;
+  viewportHeight: number;
+  rowHeight: number;
+  overscan?: number;
+}): VirtualWindow {
+  const { totalCount, rowHeight } = params;
+  const overscan = params.overscan ?? 8;
+  if (totalCount <= 0 || rowHeight <= 0) {
+    return {
+      startIndex: 0,
+      endIndex: 0,
+      topSpacerHeight: 0,
+      bottomSpacerHeight: 0,
+    };
+  }
+
+  const maxScrollTop = Math.max(0, totalCount * rowHeight - params.viewportHeight);
+  const clampedScrollTop = Math.min(Math.max(0, params.scrollTop), maxScrollTop);
+  const safeViewportHeight = Math.max(rowHeight, params.viewportHeight);
+
+  const visibleStart = Math.floor(clampedScrollTop / rowHeight);
+  const visibleEnd = Math.ceil((clampedScrollTop + safeViewportHeight) / rowHeight);
+
+  const startIndex = Math.max(0, visibleStart - overscan);
+  const endIndex = Math.min(totalCount, visibleEnd + overscan);
+
+  return {
+    startIndex,
+    endIndex,
+    topSpacerHeight: startIndex * rowHeight,
+    bottomSpacerHeight: Math.max(0, (totalCount - endIndex) * rowHeight),
+  };
 }
 
 export type QuoteFlashDirection = "up" | "down";
@@ -434,6 +581,23 @@ export function detectQuoteFlashes(
       continue;
     }
     flashes[quote.symbol] = quote.effective_price > previous ? "up" : "down";
+  }
+  return flashes;
+}
+
+/** Compare previous index snapshot values against the latest indices to trigger subtle flashes. */
+export function detectIndexFlashes(
+  prevValues: ReadonlyMap<string, number>,
+  nextIndices: readonly IntradayIndexQuote[],
+): Record<string, QuoteFlashDirection> {
+  if (prevValues.size === 0) return {};
+  const flashes: Record<string, QuoteFlashDirection> = {};
+  for (const idx of nextIndices) {
+    const previous = prevValues.get(idx.code);
+    if (previous === undefined || previous === idx.value) {
+      continue;
+    }
+    flashes[idx.code] = idx.value > previous ? "up" : "down";
   }
   return flashes;
 }

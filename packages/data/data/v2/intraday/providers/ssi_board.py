@@ -30,13 +30,20 @@ from data.v2.intraday.providers.base import (
     safe_float,
     safe_int,
 )
-from data.v2.intraday.schemas import RawIntradayQuote
+from data.v2.intraday.schemas import RawIntradayIndexQuote, RawIntradayQuote
 
 _EXCHANGE_TO_SSI_PATH: dict[str, str] = {
     "HOSE": "hose",
     "HSX": "hose",
     "HNX": "hnx",
     "UPCOM": "upcom",
+}
+_SSI_INDEX_IDS: tuple[str, ...] = ("VNINDEX", "VN30", "HNXIndex", "HNXUpcomIndex")
+_SSI_INDEX_CODE_MAP: dict[str, str] = {
+    "VNINDEX": "VNINDEX",
+    "VN30": "VN30",
+    "HNXINDEX": "HNXINDEX",
+    "HNXUPCOMINDEX": "UPCOMINDEX",
 }
 
 
@@ -116,6 +123,66 @@ def parse_ssi_payload(
     return quotes
 
 
+def parse_ssi_index_payload(payload: Any) -> list[RawIntradayIndexQuote]:
+    """Parse an SSI iBoard ``exchange-index/multiple`` JSON payload.
+
+    Verified unit conversions (already native shares and VND):
+    - ``indexValue`` / ``prevIndexValue`` / ``chartHigh`` / ``chartLow``: index points (x1).
+    - ``allQty`` / ``totalQtty``: native shares (x1).
+    - ``allValue`` / ``totalValue``: native VND (x1).
+    """
+    rows: Any = payload.get("data") if isinstance(payload, Mapping) else payload
+    if not isinstance(rows, list):
+        raise IntradayProviderError("SSI iBoard index payload does not contain a data list.")
+
+    indices: list[RawIntradayIndexQuote] = []
+    for item in rows:
+        if not isinstance(item, Mapping):
+            continue
+        raw_id = item.get("indexId") or item.get("code")
+        if not isinstance(raw_id, str) or not raw_id.strip():
+            continue
+        code = _SSI_INDEX_CODE_MAP.get(raw_id.strip().upper())
+        if code is None:
+            continue
+
+        value = round(safe_float(item.get("indexValue")), 2)
+        ref_value = round(safe_float(item.get("prevIndexValue")), 2)
+        change = round(safe_float(item.get("change")), 2)
+        change_pct = round(safe_float(item.get("changePercent")), 2)
+        high = round(safe_float(item.get("chartHigh")), 2)
+        low = round(safe_float(item.get("chartLow")), 2)
+
+        raw_vol = item.get("allQty") if item.get("allQty") is not None else item.get("totalQtty")
+        raw_val = (
+            item.get("allValue") if item.get("allValue") is not None else item.get("totalValue")
+        )
+        total_volume = max(0, safe_int(raw_vol))
+        total_value = max(0.0, round(safe_float(raw_val), 2))
+
+        advancers = max(0, safe_int(item.get("advances")))
+        decliners = max(0, safe_int(item.get("declines")))
+        unchanged = max(0, safe_int(item.get("nochanges")))
+
+        indices.append(
+            RawIntradayIndexQuote(
+                code=code,
+                value=value,
+                ref_value=ref_value,
+                change=change,
+                change_pct=change_pct,
+                high=high,
+                low=low,
+                total_volume=total_volume,
+                total_value=total_value,
+                advancers=advancers,
+                decliners=decliners,
+                unchanged=unchanged,
+            )
+        )
+    return indices
+
+
 class SsiBoardProvider:
     """Failover 1 batch board provider backed by SSI iBoard exchange endpoints."""
 
@@ -178,5 +245,39 @@ class SsiBoardProvider:
             combined.extend(exchange_quotes)
         return combined
 
+    async def fetch_indices(self) -> list[RawIntradayIndexQuote]:
+        """Fetch live quotes for Vietnam's 4 canonical benchmark indices in one POST."""
+        headers = {
+            "User-Agent": self._settings.user_agent,
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+        body = {"indexIds": list(_SSI_INDEX_IDS)}
 
-__all__ = ["SsiBoardProvider", "parse_ssi_payload"]
+        if self._client is not None:
+            payload = await request_json_with_backoff(
+                self._client,
+                "POST",
+                self._settings.ssi_index_url,
+                headers=headers,
+                json_body=body,
+                timeout_seconds=self._settings.request_timeout_seconds,
+                retry_attempts=self._settings.retry_attempts,
+                backoff_seconds=self._settings.retry_backoff_seconds,
+            )
+        else:
+            async with httpx.AsyncClient() as http:
+                payload = await request_json_with_backoff(
+                    http,
+                    "POST",
+                    self._settings.ssi_index_url,
+                    headers=headers,
+                    json_body=body,
+                    timeout_seconds=self._settings.request_timeout_seconds,
+                    retry_attempts=self._settings.retry_attempts,
+                    backoff_seconds=self._settings.retry_backoff_seconds,
+                )
+        return parse_ssi_index_payload(payload)
+
+
+__all__ = ["SsiBoardProvider", "parse_ssi_index_payload", "parse_ssi_payload"]

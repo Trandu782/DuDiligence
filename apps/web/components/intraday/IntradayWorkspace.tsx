@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/Card";
 import { selectClass } from "@/components/ui/Field";
 import { AlertTriangleIcon } from "@/components/ui/Icons";
 import {
+  detectIndexFlashes,
   detectQuoteFlashes,
   fetchIntradayBoard,
   fetchIntradayStatus,
@@ -26,6 +27,7 @@ import {
 } from "@/lib/intraday";
 
 import { IntradayBoardTable } from "./IntradayBoardTable";
+import { IntradayIndicesStrip } from "./IntradayIndicesStrip";
 import { IntradaySectorStrip } from "./IntradaySectorStrip";
 import { IntradaySummaryCards } from "./IntradaySummaryCards";
 import { IntradayTickerDrawer } from "./IntradayTickerDrawer";
@@ -48,7 +50,6 @@ export function IntradayWorkspace() {
   );
 
   // Board filter/sort & drawer state
-  const [search, setSearch] = useState("");
   const [selectedSector, setSelectedSector] = useState<string | null>(null);
   const [exchange, setExchange] = useState("ALL");
   const [sortBy, setSortBy] = useState<BoardSortField>("total_value");
@@ -56,7 +57,9 @@ export function IntradayWorkspace() {
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
 
   const [flashes, setFlashes] = useState<Record<string, QuoteFlashDirection>>({});
+  const [indexFlashes, setIndexFlashes] = useState<Record<string, QuoteFlashDirection>>({});
   const prevPricesRef = useRef<Map<string, number>>(new Map());
+  const prevIndexValuesRef = useRef<Map<string, number>>(new Map());
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const applyBoardPayload = useCallback((nextBoard: IntradayBoardResponse) => {
@@ -66,6 +69,14 @@ export function IntradayWorkspace() {
       updatedPriceMap.set(q.symbol, q.effective_price);
     }
     prevPricesRef.current = updatedPriceMap;
+
+    const nextIndices = nextBoard.indices ?? [];
+    const nextIndexFlashes = detectIndexFlashes(prevIndexValuesRef.current, nextIndices);
+    const updatedIndexMap = new Map<string, number>();
+    for (const idx of nextIndices) {
+      updatedIndexMap.set(idx.code, idx.value);
+    }
+    prevIndexValuesRef.current = updatedIndexMap;
 
     setBoard(nextBoard);
     setStatus((prev) => ({
@@ -79,10 +90,16 @@ export function IntradayWorkspace() {
       error_count: prev?.error_count ?? 0,
     }));
 
-    if (Object.keys(nextFlashes).length > 0) {
-      setFlashes(nextFlashes);
+    const hasQuoteFlashes = Object.keys(nextFlashes).length > 0;
+    const hasIndexFlashes = Object.keys(nextIndexFlashes).length > 0;
+    if (hasQuoteFlashes || hasIndexFlashes) {
+      if (hasQuoteFlashes) setFlashes(nextFlashes);
+      if (hasIndexFlashes) setIndexFlashes(nextIndexFlashes);
       if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
-      flashTimerRef.current = setTimeout(() => setFlashes({}), 900);
+      flashTimerRef.current = setTimeout(() => {
+        setFlashes({});
+        setIndexFlashes({});
+      }, 900);
     }
   }, []);
 
@@ -201,6 +218,10 @@ export function IntradayWorkspace() {
     },
     [sortBy],
   );
+
+  const handleCloseDrawer = useCallback(() => {
+    setSelectedSymbol(null);
+  }, []);
 
   const selectedQuote = useMemo(() => {
     if (!selectedSymbol || !board) return null;
@@ -344,6 +365,10 @@ export function IntradayWorkspace() {
 
       {board && (
         <>
+          <IntradayIndicesStrip
+            indices={board.indices ?? []}
+            flashes={indexFlashes}
+          />
           <IntradaySummaryCards blocks={board.blocks} />
           <IntradaySectorStrip
             sectors={board.blocks.sector_summary}
@@ -353,8 +378,6 @@ export function IntradayWorkspace() {
           <IntradayBoardTable
             items={board.items}
             sectors={board.blocks.sector_summary}
-            search={search}
-            onSearchChange={setSearch}
             selectedSector={selectedSector}
             onSectorChange={setSelectedSector}
             exchange={exchange}
@@ -372,7 +395,7 @@ export function IntradayWorkspace() {
       <IntradayTickerDrawer
         quote={selectedQuote}
         asOf={effectiveAsOf}
-        onClose={() => setSelectedSymbol(null)}
+        onClose={handleCloseDrawer}
       />
     </div>
   );

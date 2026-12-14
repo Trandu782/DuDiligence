@@ -11,8 +11,11 @@ from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_VPS_BASE_URL = "https://bgapidatafeed.vps.com.vn/getliststockdata"
+DEFAULT_VPS_INDEX_URL = "https://bgapidatafeed.vps.com.vn/getlistindexdetail"
 DEFAULT_SSI_BASE_URL = "https://iboard-query.ssi.com.vn/stock/exchange"
+DEFAULT_SSI_INDEX_URL = "https://iboard-query.ssi.com.vn/exchange-index/multiple"
 DEFAULT_VCI_LIST_URL = "https://trading.vietcap.com.vn/api/price/symbols/getList"
+DEFAULT_VCI_INDEX_URL = "https://trading.vietcap.com.vn/api/price/marketIndex/getList"
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -98,21 +101,36 @@ class IntradaySettings(BaseSettings):
         default=DEFAULT_VPS_BASE_URL,
         validation_alias=AliasChoices("INTRADAY_VPS_BASE_URL", "VNOPT_INTRADAY_VPS_BASE_URL"),
     )
+    vps_index_url: str = Field(
+        default=DEFAULT_VPS_INDEX_URL,
+        validation_alias=AliasChoices("INTRADAY_VPS_INDEX_URL", "VNOPT_INTRADAY_VPS_INDEX_URL"),
+    )
     ssi_base_url: str = Field(
         default=DEFAULT_SSI_BASE_URL,
         validation_alias=AliasChoices("INTRADAY_SSI_BASE_URL", "VNOPT_INTRADAY_SSI_BASE_URL"),
     )
+    ssi_index_url: str = Field(
+        default=DEFAULT_SSI_INDEX_URL,
+        validation_alias=AliasChoices("INTRADAY_SSI_INDEX_URL", "VNOPT_INTRADAY_SSI_INDEX_URL"),
+    )
     vci_list_url: str = Field(
         default=DEFAULT_VCI_LIST_URL,
         validation_alias=AliasChoices("INTRADAY_VCI_LIST_URL", "VNOPT_INTRADAY_VCI_LIST_URL"),
+    )
+    vci_index_url: str = Field(
+        default=DEFAULT_VCI_INDEX_URL,
+        validation_alias=AliasChoices("INTRADAY_VCI_INDEX_URL", "VNOPT_INTRADAY_VCI_INDEX_URL"),
     )
     user_agent: str = Field(default=DEFAULT_USER_AGENT)
 
 
 __all__ = [
     "DEFAULT_SSI_BASE_URL",
+    "DEFAULT_SSI_INDEX_URL",
     "DEFAULT_USER_AGENT",
+    "DEFAULT_VCI_INDEX_URL",
     "DEFAULT_VCI_LIST_URL",
     "DEFAULT_VPS_BASE_URL",
+    "DEFAULT_VPS_INDEX_URL",
     "IntradaySettings",
 ]

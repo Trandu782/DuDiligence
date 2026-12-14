@@ -12,7 +12,7 @@ from data.v2.intraday.providers.base import IntradayBoardProvider, IntradayProvi
 from data.v2.intraday.providers.ssi_board import SsiBoardProvider
 from data.v2.intraday.providers.vci_board import VciBoardProvider
 from data.v2.intraday.providers.vps_board import VpsBoardProvider
-from data.v2.intraday.schemas import RawIntradayQuote
+from data.v2.intraday.schemas import RawIntradayIndexQuote, RawIntradayQuote
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +68,28 @@ class FailoverIntradayProvider:
 
         raise IntradayProviderError(
             "All intraday providers failed: " + "; ".join(errors)
+        )
+
+    async def fetch_indices(self) -> tuple[str, list[RawIntradayIndexQuote]]:
+        """Fetch benchmark indices from the first healthy provider; raise if all fail."""
+        errors: list[str] = []
+        for provider in self._providers:
+            fetcher = getattr(provider, "fetch_indices", None)
+            if fetcher is None:
+                continue
+            try:
+                indices = await fetcher()
+                if indices:
+                    return provider.provider_id, indices
+                errors.append(f"{provider.provider_id}: returned empty index list")
+            except Exception as exc:
+                logger.warning(
+                    "Intraday index provider %s failed: %s", provider.provider_id, exc
+                )
+                errors.append(f"{provider.provider_id}: {exc}")
+
+        raise IntradayProviderError(
+            "All intraday index providers failed: " + ("; ".join(errors) or "no index providers configured")
         )
 
 

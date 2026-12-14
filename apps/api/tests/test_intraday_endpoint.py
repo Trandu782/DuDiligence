@@ -13,16 +13,25 @@ from data.calendar import VIETNAM_UTC_OFFSET
 from data.v2.intraday.config import IntradaySettings
 from data.v2.intraday.poller import IntradayPoller
 from data.v2.intraday.providers.failover import FailoverIntradayProvider
-from data.v2.intraday.schemas import RawIntradayQuote
+from data.v2.intraday.schemas import RawIntradayIndexQuote, RawIntradayQuote
 from data.v2.intraday.symbol_set import SymbolMeta, UniverseSymbolSet
 
 
 class _FakeBoardProvider:
     provider_id = "vps"
 
-    def __init__(self, quotes: list[RawIntradayQuote]) -> None:
+    def __init__(
+        self,
+        quotes: list[RawIntradayQuote],
+        indices: list[RawIntradayIndexQuote] | None = None,
+        *,
+        fail_indices: bool = False,
+    ) -> None:
         self._quotes = quotes
+        self._indices = indices if indices is not None else []
+        self.fail_indices = fail_indices
         self.call_count = 0
+        self.index_call_count = 0
 
     async def fetch_batch(
         self,
@@ -33,6 +42,12 @@ class _FakeBoardProvider:
         del symbols, exchanges
         self.call_count += 1
         return list(self._quotes)
+
+    async def fetch_indices(self) -> list[RawIntradayIndexQuote]:
+        self.index_call_count += 1
+        if self.fail_indices:
+            raise RuntimeError("index upstream unavailable")
+        return list(self._indices)
 
 
 def _sample_quotes() -> list[RawIntradayQuote]:
@@ -85,6 +100,61 @@ def _sample_quotes() -> list[RawIntradayQuote]:
     ]
 
 
+def _sample_indices() -> list[RawIntradayIndexQuote]:
+    return [
+        RawIntradayIndexQuote(
+            code="UPCOMINDEX",
+            value=119.48,
+            ref_value=119.24,
+            change=0.24,
+            change_pct=0.20,
+            total_volume=26_110_373,
+            total_value=456_039_984_000.0,
+            advancers=98,
+            decliners=89,
+            unchanged=75,
+        ),
+        RawIntradayIndexQuote(
+            code="VNINDEX",
+            value=1662.02,
+            ref_value=1660.10,
+            change=1.92,
+            change_pct=0.12,
+            high=1679.17,
+            low=1646.60,
+            total_volume=559_534_683,
+            total_value=12_743_245_033_000.0,
+            advancers=155,
+            decliners=161,
+            unchanged=65,
+        ),
+        RawIntradayIndexQuote(
+            code="VN30",
+            value=1765.40,
+            ref_value=1755.96,
+            change=9.44,
+            change_pct=0.54,
+            total_volume=232_533_310,
+            total_value=6_958_251_388_000.0,
+            advancers=16,
+            decliners=8,
+            unchanged=6,
+        ),
+        RawIntradayIndexQuote(
+            code="HNXINDEX",
+            value=228.32,
+            ref_value=226.83,
+            change=1.49,
+            change_pct=0.66,
+            total_volume=48_868_475,
+            total_value=623_383_212_000.0,
+            advancers=48,
+            decliners=61,
+            unchanged=66,
+        ),
+    ]
+
+
 def _sample_universe() -> UniverseSymbolSet:
     return UniverseSymbolSet.from_metas(
         [
@@ -123,7 +193,7 @@ def test_intraday_endpoints_filtering_sorting_bars_and_refresh_cooldown(
     monkeypatch.setenv("INTRADAY_BETA_ENABLED", "false")
     monkeypatch.setenv("VNOPT_RATE_LIMIT_ENABLED", "false")
 
-    fake_provider = _FakeBoardProvider(_sample_quotes())
+    fake_provider = _FakeBoardProvider(_sample_quotes(), _sample_indices())
     mono_time = [100.0]
     fixed_ict = datetime(2026, 11, 25, 10, 15, 0, tzinfo=VIETNAM_UTC_OFFSET)
 
@@ -156,7 +226,28 @@ def test_intraday_endpoints_filtering_sorting_bars_and_refresh_cooldown(
         assert board["blocks"]["breadth"]["advancers"] == 2
         assert board["blocks"]["breadth"]["decliners"] == 1
         assert board["blocks"]["liquidity"]["total_volume"] == 3_500_000
+        by_exchange = board["blocks"]["by_exchange"]
+        assert set(by_exchange.keys()) == {"HOSE", "HNX", "UPCOM"}
+        assert by_exchange["HOSE"]["breadth"]["total_tickers"] == 2
+        assert by_exchange["HOSE"]["breadth"]["advancers"] == 1
+        assert by_exchange["HOSE"]["breadth"]["decliners"] == 1
+        assert by_exchange["HOSE"]["liquidity"]["total_volume"] == 3_000_000
+        assert by_exchange["HOSE"]["liquidity"]["total_value"] == 227_000_000_000.0
+        assert by_exchange["HOSE"]["foreign_flow"]["net_volume"] == 100_000
+        assert by_exchange["HNX"]["breadth"]["total_tickers"] == 1
+        assert by_exchange["HNX"]["breadth"]["advancers"] == 1
+        assert by_exchange["HNX"]["liquidity"]["total_volume"] == 500_000
+        assert by_exchange["UPCOM"]["breadth"]["total_tickers"] == 0
+        assert [idx["code"] for idx in board["indices"]] == [
+            "VNINDEX",
+            "VN30",
+            "HNXINDEX",
+            "UPCOMINDEX",
+        ]
+        assert board["indices"][0]["name"] == "VN-Index"
+        assert board["indices"][0]["value"] == 1662.02
         assert fake_provider.call_count == 1
+        assert fake_provider.index_call_count == 1
 
         # 2. Board filtering & sorting
         filtered = client.get(
@@ -207,8 +298,18 @@ def test_intraday_endpoints_filtering_sorting_bars_and_refresh_cooldown(
         assert r2["cooldown_remaining_seconds"] == pytest.approx(2.0)
         assert fake_provider.call_count == 2
 
-        # After 3s cooldown elapses, refresh succeeds again
+        # After 3s cooldown elapses, refresh succeeds again even if index fetch degrades
+        fake_provider.fail_indices = True
         mono_time[0] = 104.0
         r3 = client.post("/api/v1/intraday/refresh").json()
         assert r3["refreshed"] is True
         assert fake_provider.call_count == 3
+
+        degraded_board = client.get("/api/v1/intraday/board").json()
+        assert degraded_board["total_count"] == 3
+        assert [idx["code"] for idx in degraded_board["indices"]] == [
+            "VNINDEX",
+            "VN30",
+            "HNXINDEX",
+            "UPCOMINDEX",
+        ]

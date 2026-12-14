@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import {
   Area,
   Bar,
@@ -82,7 +82,7 @@ function IntradayBarTooltip({ active, payload }: BarTooltipProps) {
   );
 }
 
-export function IntradayTickerDrawer({
+export const IntradayTickerDrawer = memo(function IntradayTickerDrawer({
   quote,
   asOf,
   onClose,
@@ -345,4 +345,4 @@ export function IntradayTickerDrawer({
       </div>
     </div>
   );
-}
+});

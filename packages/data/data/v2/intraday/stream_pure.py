@@ -10,13 +10,16 @@ from collections.abc import Iterable, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 
 from core.market_rules import DEFAULT_MARKET_RULES
+from data.benchmarks import BENCHMARK_BY_CODE, BENCHMARKS
 from data.calendar import VIETNAM_UTC_OFFSET, is_trading_day
 from data.v2.intraday.blocks import compute_analytics_blocks
 from data.v2.intraday.schemas import (
     IntradayAnalyticsBlocks,
+    IntradayIndexQuote,
     IntradayQuote,
     IntradaySnapshot,
     MinuteBar,
+    RawIntradayIndexQuote,
     RawIntradayQuote,
     SessionPhase,
 )
@@ -186,6 +189,54 @@ def build_intraday_quote(
     )
 
 
+def build_intraday_index_quote(
+    raw: RawIntradayIndexQuote,
+    *,
+    now_ict: datetime,
+    is_provisional: bool,
+) -> IntradayIndexQuote | None:
+    """Convert a :class:`RawIntradayIndexQuote` into a canonical :class:`IntradayIndexQuote`."""
+    code = raw.code.strip().upper()
+    benchmark = BENCHMARK_BY_CODE.get(code)
+    if benchmark is None:
+        return None
+
+    ref_value = max(0.0, round(raw.ref_value, 2))
+    value = round(raw.value, 2) if raw.value > 0 else ref_value
+
+    if ref_value > 0 and value > 0:
+        if raw.change != 0 or value == ref_value:
+            change = round(raw.change, 2)
+        else:
+            change = round(value - ref_value, 2)
+        if raw.change_pct != 0 or change == 0:
+            change_pct = round(raw.change_pct, 2)
+        else:
+            change_pct = round((change / ref_value) * 100.0, 2)
+    else:
+        change = 0.0
+        change_pct = 0.0
+
+    return IntradayIndexQuote(
+        code=benchmark.code,
+        name=benchmark.name,
+        exchange=benchmark.exchange,
+        value=value,
+        ref_value=ref_value,
+        change=change,
+        change_pct=change_pct,
+        high=max(0.0, round(raw.high, 2)),
+        low=max(0.0, round(raw.low, 2)),
+        total_volume=max(0, raw.total_volume),
+        total_value=max(0.0, round(raw.total_value, 2)),
+        advancers=max(0, raw.advancers),
+        decliners=max(0, raw.decliners),
+        unchanged=max(0, raw.unchanged),
+        is_provisional=is_provisional,
+        updated_at=to_ict(now_ict),
+    )
+
+
 def reduce_snapshot(
     prev_snapshot: IntradaySnapshot | None,
     raw_quotes: Sequence[RawIntradayQuote],
@@ -193,12 +244,16 @@ def reduce_snapshot(
     now_ict: datetime,
     session_phase: SessionPhase,
     provider_used: str | None = None,
+    raw_indices: Sequence[RawIntradayIndexQuote] | None = None,
 ) -> IntradaySnapshot:
     """Pure state transition: merge a raw batch into a new immutable :class:`IntradaySnapshot`.
 
     - Retains previous quotes for universe tickers temporarily omitted by a partial
       upstream response, updating their ``is_provisional`` flag to match ``session_phase``.
     - Filters incoming rows to ``symbol_set`` when ``symbol_set`` is non-empty.
+    - Merges live benchmark index quotes ordered canonically
+      (``VNINDEX``, ``VN30``, ``HNXINDEX``, ``UPCOMINDEX``), retaining last-known
+      indices when ``raw_indices`` is omitted or empty.
     - Recomputes pre-aggregated analytics blocks once inside the reducer.
     """
     moment = to_ict(now_ict)
@@ -232,6 +287,32 @@ def reduce_snapshot(
             is_provisional=provisional,
         )
 
+    merged_indices: dict[str, IntradayIndexQuote] = {}
+    if prev_snapshot is not None:
+        for prev_idx in prev_snapshot.indices:
+            if prev_idx.code not in BENCHMARK_BY_CODE:
+                continue
+            if prev_idx.is_provisional != provisional:
+                merged_indices[prev_idx.code] = prev_idx.model_copy(
+                    update={"is_provisional": provisional}
+                )
+            else:
+                merged_indices[prev_idx.code] = prev_idx
+
+    if raw_indices:
+        for raw_idx in raw_indices:
+            built_idx = build_intraday_index_quote(
+                raw_idx,
+                now_ict=moment,
+                is_provisional=provisional,
+            )
+            if built_idx is not None:
+                merged_indices[built_idx.code] = built_idx
+
+    ordered_indices = [
+        merged_indices[b.code] for b in BENCHMARKS if b.code in merged_indices
+    ]
+
     blocks = compute_analytics_blocks(merged)
     resolved_provider = (
         provider_used
@@ -244,6 +325,7 @@ def reduce_snapshot(
         provider_used=resolved_provider,
         is_provisional=provisional,
         quotes=merged,
+        indices=ordered_indices,
         blocks=blocks,
         stale_seconds=0.0,
         error_count=0,
@@ -363,6 +445,7 @@ __all__ = [
     "CONTINUOUS_PM_START",
     "LUNCH_START",
     "SESSION_CLOSE",
+    "build_intraday_index_quote",
     "build_intraday_quote",
     "classify_session_phase",
     "compute_effective_price",

@@ -23,7 +23,12 @@ from datetime import UTC, date, datetime
 from core.market_rules import DEFAULT_MARKET_RULES
 from data.v2.intraday.config import IntradaySettings
 from data.v2.intraday.providers.failover import FailoverIntradayProvider
-from data.v2.intraday.schemas import IntradaySnapshot, MinuteBar, SessionPhase
+from data.v2.intraday.schemas import (
+    IntradaySnapshot,
+    MinuteBar,
+    RawIntradayIndexQuote,
+    SessionPhase,
+)
 from data.v2.intraday.snapshot_store import IntradaySnapshotStore
 from data.v2.intraday.stream_pure import (
     classify_session_phase,
@@ -122,9 +127,24 @@ class IntradayPoller:
                 symbol_set = await asyncio.to_thread(self._get_symbol_set)
                 if len(symbol_set) == 0:
                     raise RuntimeError("Universe symbol set is empty.")
-                provider_id, raw_quotes = await self._provider.fetch_batch(
-                    symbol_set.symbols,
-                    exchanges=symbol_set.exchanges,
+
+                async def _fetch_indices_safe() -> list[RawIntradayIndexQuote] | None:
+                    try:
+                        _idx_provider, indices = await self._provider.fetch_indices()
+                        return indices
+                    except Exception as idx_exc:
+                        logger.warning(
+                            "Intraday index fetch failed (retaining last-known indices): %s",
+                            idx_exc,
+                        )
+                        return None
+
+                (provider_id, raw_quotes), raw_indices = await asyncio.gather(
+                    self._provider.fetch_batch(
+                        symbol_set.symbols,
+                        exchanges=symbol_set.exchanges,
+                    ),
+                    _fetch_indices_safe(),
                 )
                 next_snapshot = reduce_snapshot(
                     prev_snapshot=current,
@@ -133,6 +153,7 @@ class IntradayPoller:
                     now_ict=now_ict,
                     session_phase=phase,
                     provider_used=provider_id,
+                    raw_indices=raw_indices,
                 )
                 self._store.swap_snapshot(next_snapshot, update_bars=True)
                 return next_snapshot

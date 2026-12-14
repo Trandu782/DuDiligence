@@ -30,11 +30,18 @@ from data.v2.intraday.providers.base import (
     safe_float,
     safe_int,
 )
-from data.v2.intraday.schemas import RawIntradayQuote
+from data.v2.intraday.schemas import RawIntradayIndexQuote, RawIntradayQuote
 
 _VCI_VALUE_MULTIPLIER = 1_000_000.0
 _VCI_ORIGIN = "https://trading.vietcap.com.vn"
 _VCI_REFERER = "https://trading.vietcap.com.vn/"
+_VCI_INDEX_SYMBOLS: tuple[str, ...] = ("VNINDEX", "VN30", "HNXIndex", "HNXUpcomIndex")
+_VCI_INDEX_CODE_MAP: dict[str, str] = {
+    "VNINDEX": "VNINDEX",
+    "VN30": "VN30",
+    "HNXINDEX": "HNXINDEX",
+    "HNXUPCOMINDEX": "UPCOMINDEX",
+}
 
 
 def _parse_vci_book_levels(entries: Any) -> tuple[tuple[float, int], ...]:
@@ -130,6 +137,62 @@ def parse_vci_payload(payload: Any) -> list[RawIntradayQuote]:
     return quotes
 
 
+def parse_vci_index_payload(payload: Any) -> list[RawIntradayIndexQuote]:
+    """Parse a VCI ``marketIndex/getList`` JSON response into :class:`RawIntradayIndexQuote`s.
+
+    Verified unit conversions (cross-checked against SSI iBoard & VPS live data):
+    - ``price`` / ``refPrice`` / ``change`` / ``changePercent``: index points / pct (x1).
+    - ``totalShares``: native shares (x1).
+    - ``totalValue``: millions of VND -> multiply by ``1_000_000`` to normalize to VND.
+    """
+    rows: Any = payload.get("data") if isinstance(payload, Mapping) else payload
+    if not isinstance(rows, list):
+        raise IntradayProviderError("VCI index payload is not a JSON list.")
+
+    indices: list[RawIntradayIndexQuote] = []
+    for item in rows:
+        if not isinstance(item, Mapping):
+            continue
+        raw_sym = item.get("symbol")
+        if not isinstance(raw_sym, str) or not raw_sym.strip():
+            continue
+        code = _VCI_INDEX_CODE_MAP.get(raw_sym.strip().upper())
+        if code is None:
+            continue
+
+        value = round(safe_float(item.get("price")), 2)
+        ref_value = round(safe_float(item.get("refPrice")), 2)
+        change = round(safe_float(item.get("change")), 2)
+        change_pct = round(safe_float(item.get("changePercent")), 2)
+        high = round(safe_float(item.get("highest") or item.get("high")), 2)
+        low = round(safe_float(item.get("lowest") or item.get("low")), 2)
+
+        total_volume = max(0, safe_int(item.get("totalShares")))
+        total_value = max(0.0, round(safe_float(item.get("totalValue")) * _VCI_VALUE_MULTIPLIER, 2))
+
+        advancers = max(0, safe_int(item.get("totalStockIncrease")))
+        decliners = max(0, safe_int(item.get("totalStockDecline")))
+        unchanged = max(0, safe_int(item.get("totalStockNoChange")))
+
+        indices.append(
+            RawIntradayIndexQuote(
+                code=code,
+                value=value,
+                ref_value=ref_value,
+                change=change,
+                change_pct=change_pct,
+                high=high,
+                low=low,
+                total_volume=total_volume,
+                total_value=total_value,
+                advancers=advancers,
+                decliners=decliners,
+                unchanged=unchanged,
+            )
+        )
+    return indices
+
+
 class VciBoardProvider:
     """Failover 2 batch board provider backed by VCI ``symbols/getList``."""
 
@@ -188,5 +251,41 @@ class VciBoardProvider:
             combined.extend(batch_quotes)
         return combined
 
+    async def fetch_indices(self) -> list[RawIntradayIndexQuote]:
+        """Fetch live quotes for Vietnam's 4 canonical benchmark indices in one POST."""
+        headers = {
+            "User-Agent": self._settings.user_agent,
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "Origin": _VCI_ORIGIN,
+            "Referer": _VCI_REFERER,
+        }
+        body = {"symbols": list(_VCI_INDEX_SYMBOLS)}
 
-__all__ = ["VciBoardProvider", "parse_vci_payload"]
+        if self._client is not None:
+            payload = await request_json_with_backoff(
+                self._client,
+                "POST",
+                self._settings.vci_index_url,
+                headers=headers,
+                json_body=body,
+                timeout_seconds=self._settings.request_timeout_seconds,
+                retry_attempts=self._settings.retry_attempts,
+                backoff_seconds=self._settings.retry_backoff_seconds,
+            )
+        else:
+            async with httpx.AsyncClient() as http:
+                payload = await request_json_with_backoff(
+                    http,
+                    "POST",
+                    self._settings.vci_index_url,
+                    headers=headers,
+                    json_body=body,
+                    timeout_seconds=self._settings.request_timeout_seconds,
+                    retry_attempts=self._settings.retry_attempts,
+                    backoff_seconds=self._settings.retry_backoff_seconds,
+                )
+        return parse_vci_index_payload(payload)
+
+
+__all__ = ["VciBoardProvider", "parse_vci_index_payload", "parse_vci_payload"]

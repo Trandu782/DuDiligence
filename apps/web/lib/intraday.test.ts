@@ -2,21 +2,29 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  computeVirtualWindow,
+  detectIndexFlashes,
   detectQuoteFlashes,
   filterAndSortBoardItems,
+  filterAndSortIndexedBoardItems,
   formatCompactShares,
   formatCompactVndValue,
   formatIctTime,
+  formatIndexPoints,
   formatMinuteTick,
   formatProviderLabel,
   formatSessionPhase,
   formatSignedChangePct,
   formatSignedCompactShares,
+  formatSignedIndexPoints,
   formatSignedVnd,
   formatVndPrice,
   getPriceTone,
+  indexIntradayQuotes,
   isIntradayBetaEnabled,
+  sanitizeVisibleIndices,
   shouldAutoPoll,
+  type IntradayIndexQuote,
   type IntradayQuote,
 } from "./intraday.ts";
 
@@ -211,6 +219,23 @@ test("filterAndSortBoardItems filters by search/sector/exchange and sorts cleanl
     filterAndSortBoardItems(items, { sortBy: "symbol", sortDir: "asc" }).map((q) => q.symbol),
     ["FPT", "PVS", "VCB"],
   );
+  const withHighLow: IntradayQuote[] = [
+    makeQuote({ symbol: "VCB", high_price: 52000, low_price: 49500 }),
+    makeQuote({ symbol: "FPT", high_price: 130000, low_price: 125000 }),
+    makeQuote({ symbol: "PVS", high_price: 41000, low_price: 38000 }),
+  ];
+  assert.deepEqual(
+    filterAndSortBoardItems(withHighLow, { sortBy: "high_price", sortDir: "desc" }).map(
+      (q) => q.symbol,
+    ),
+    ["FPT", "VCB", "PVS"],
+  );
+  assert.deepEqual(
+    filterAndSortBoardItems(withHighLow, { sortBy: "low_price", sortDir: "asc" }).map(
+      (q) => q.symbol,
+    ),
+    ["PVS", "VCB", "FPT"],
+  );
 });
 
 test("detectQuoteFlashes detects directional price updates across polls", () => {
@@ -228,4 +253,120 @@ test("detectQuoteFlashes detects directional price updates across polls", () => 
     makeQuote({ symbol: "PVS", effective_price: 40000 }),
   ]);
   assert.deepEqual(flashes, { VCB: "up", FPT: "down" });
+});
+
+test("indexIntradayQuotes and filterAndSortIndexedBoardItems match case-insensitive search and Unclassified sectors", () => {
+  const indexed = indexIntradayQuotes([
+    makeQuote({ symbol: "VCB", exchange: "hose", sector: "Banks", total_value: 50_000 }),
+    makeQuote({ symbol: "ABC", exchange: "UPCOM", sector: null, total_value: 90_000 }),
+  ]);
+
+  assert.deepEqual(
+    filterAndSortIndexedBoardItems(indexed, { search: "vcb" }).map((q) => q.symbol),
+    ["VCB"],
+  );
+  assert.deepEqual(
+    filterAndSortIndexedBoardItems(indexed, { sector: "Unclassified" }).map((q) => q.symbol),
+    ["ABC"],
+  );
+  assert.deepEqual(
+    filterAndSortIndexedBoardItems(indexed, { exchange: "HOSE" }).map((q) => q.symbol),
+    ["VCB"],
+  );
+});
+
+test("computeVirtualWindow bounds visible rows and spacer heights for large boards", () => {
+  assert.deepEqual(
+    computeVirtualWindow({
+      totalCount: 0,
+      scrollTop: 0,
+      viewportHeight: 640,
+      rowHeight: 45,
+      overscan: 8,
+    }),
+    { startIndex: 0, endIndex: 0, topSpacerHeight: 0, bottomSpacerHeight: 0 },
+  );
+
+  // Top of a 1,656-row board
+  const top = computeVirtualWindow({
+    totalCount: 1656,
+    scrollTop: 0,
+    viewportHeight: 640,
+    rowHeight: 45,
+    overscan: 8,
+  });
+  assert.equal(top.startIndex, 0);
+  assert.equal(top.endIndex, 23); // ceil(640 / 45) = 15 visible + 8 overscan
+  assert.equal(top.topSpacerHeight, 0);
+  assert.equal(top.bottomSpacerHeight, (1656 - 23) * 45);
+
+  // Mid-scroll
+  const mid = computeVirtualWindow({
+    totalCount: 1656,
+    scrollTop: 4500, // row 100
+    viewportHeight: 640,
+    rowHeight: 45,
+    overscan: 8,
+  });
+  assert.equal(mid.startIndex, 92);
+  assert.equal(mid.endIndex, 123);
+  assert.equal(mid.topSpacerHeight, 92 * 45);
+  assert.equal(mid.bottomSpacerHeight, (1656 - 123) * 45);
+
+  // Overscrolled past end clamps cleanly without negative spacer heights
+  const bottom = computeVirtualWindow({
+    totalCount: 1656,
+    scrollTop: 999_999,
+    viewportHeight: 640,
+    rowHeight: 45,
+    overscan: 8,
+  });
+  assert.equal(bottom.endIndex, 1656);
+  assert.equal(bottom.bottomSpacerHeight, 0);
+  assert.ok(bottom.startIndex > 1600);
+});
+
+test("index formatters, flash detection, and visible index sanitization", () => {
+  assert.equal(formatIndexPoints(1662.02), "1,662.02");
+  assert.equal(formatIndexPoints(0), "\u2014");
+  assert.equal(formatSignedIndexPoints(1.92), "+1.92");
+  assert.equal(formatSignedIndexPoints(-3.45), "-3.45");
+  assert.equal(formatSignedIndexPoints(0), "0.00");
+
+  assert.deepEqual(sanitizeVisibleIndices(null), ["VNINDEX", "VN30"]);
+  assert.deepEqual(sanitizeVisibleIndices([]), ["VNINDEX", "VN30"]);
+  assert.deepEqual(sanitizeVisibleIndices(["UPCOMINDEX", "BAD", "vn30"]), ["VN30", "UPCOMINDEX"]);
+
+  const makeIdx = (code: string, value: number): IntradayIndexQuote => ({
+    code,
+    name: code,
+    exchange: "HOSE",
+    value,
+    ref_value: value,
+    change: 0,
+    change_pct: 0,
+    high: value,
+    low: value,
+    total_volume: 0,
+    total_value: 0,
+    advancers: 0,
+    decliners: 0,
+    unchanged: 0,
+    is_provisional: true,
+    updated_at: "2026-12-14T10:00:00+07:00",
+  });
+
+  const prev = new Map<string, number>([
+    ["VNINDEX", 1660.0],
+    ["VN30", 1760.0],
+    ["HNXINDEX", 228.0],
+  ]);
+  assert.deepEqual(
+    detectIndexFlashes(prev, [
+      makeIdx("VNINDEX", 1662.02),
+      makeIdx("VN30", 1758.5),
+      makeIdx("HNXINDEX", 228.0),
+    ]),
+    { VNINDEX: "up", VN30: "down" },
+  );
 });
