@@ -1,6 +1,10 @@
-# VN Portfolio Optimizer
+<p align="center">
+  <img src="apps/web/public/logo.jpg" alt="DuDiligence logo" width="220" />
+</p>
 
-Personal portfolio optimizer for Vietnamese equities (HOSE, HNX, UPCoM).
+# DuDiligence
+
+Quantitative portfolio optimization, risk analytics, and backtesting for Vietnamese equities (HOSE, HNX, UPCoM).
 Decision support only, **not financial advice**.
 
 ## What it does

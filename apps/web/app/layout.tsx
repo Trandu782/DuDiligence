@@ -24,11 +24,11 @@ const ibmPlexMono = IBM_Plex_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "VN Portfolio Optimizer",
-    template: "%s | VN Portfolio Optimizer",
+    default: "DuDiligence",
+    template: "%s | DuDiligence",
   },
   description:
-    "Portfolio optimization for Vietnamese equities. Decision support only, not financial advice.",
+    "Quantitative portfolio optimization, risk analytics, and backtesting for Vietnamese equities. Decision support only, not financial advice.",
 };
 
 export const viewport: Viewport = {

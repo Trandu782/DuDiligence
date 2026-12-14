@@ -1,12 +1,13 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 
 import { DataFreshnessBadge } from "@/components/DataFreshnessBadge";
 import { Badge } from "@/components/ui/Badge";
-import { BrandMark, MenuIcon, XIcon } from "@/components/ui/Icons";
+import { MenuIcon, XIcon } from "@/components/ui/Icons";
 import { isIntradayBetaEnabled } from "@/lib/intraday";
 
 interface NavItem {
@@ -45,8 +46,15 @@ export function Nav() {
             onClick={() => setMobileOpen(false)}
             className="inline-flex items-center gap-2 whitespace-nowrap text-[15px] font-medium text-fg transition-colors duration-150 ease-unslop hover:text-fg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page rounded-md"
           >
-            <BrandMark size={16} className="text-fg" />
-            <span>VN Portfolio Optimizer</span>
+            <Image
+              src="/logo-mark.png"
+              alt="DuDiligence logo"
+              width={28}
+              height={28}
+              className="h-7 w-7 shrink-0 rounded-md object-cover"
+              priority
+            />
+            <span>DuDiligence</span>
           </Link>
 
           <ul className="hidden md:flex md:items-center md:gap-1">

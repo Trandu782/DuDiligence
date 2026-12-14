@@ -89,10 +89,10 @@ export default function HomePage() {
     <section className="space-y-8">
       <div className="space-y-3">
         <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.015em] text-fg">
-          VN Portfolio Optimizer
+          DuDiligence
         </h1>
         <p className="max-w-2xl text-sm leading-6 text-fg-secondary">
-          Personal portfolio workstation for Vietnamese equities across HOSE, HNX, and UPCoM.
+          Quantitative portfolio optimization, risk analytics, and backtesting for Vietnamese equities across HOSE, HNX, and UPCoM.
         </p>
         <div className="flex items-center gap-2 pt-1 text-xs text-fg-muted">
           <span

@@ -70,7 +70,7 @@ def create_app() -> FastAPI:
     is_production = settings.environment.strip().lower() == "production"
 
     application = FastAPI(
-        title="VN Portfolio Optimizer API",
+        title="DuDiligence API",
         version="0.1.0",
         description="Decision support only. Not financial advice.",
         docs_url=None if is_production else "/docs",

@@ -104,7 +104,7 @@ function holdingsRowsToCsv(rows: readonly (readonly string[])[]): string | null 
 export async function buildTradeTemplateWorkbookBytes(): Promise<Uint8Array> {
   const WorkbookCtor = await loadExcelWorkbookCtor();
   const workbook = new WorkbookCtor();
-  workbook.creator = "VN Portfolio Optimizer";
+  workbook.creator = "DuDiligence";
   workbook.created = new Date();
 
   const tradesSheet = workbook.addWorksheet("Trades", {
