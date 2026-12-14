@@ -299,7 +299,7 @@ vercel --prod
 ### Live deployments
 
 - **API** — https://vn-portfolio-optimizer-re.vercel.app (FastAPI function, `sin1`)
-- **Web** — https://vn-portfolio-web.vercel.app (Next.js, `sin1`)
+- **Web** — https://dudiligence.vercel.app (Next.js, `sin1`)
 
 After deploying, run the reusable smoke test from the repository root. It reads
 the refresh token from the environment so the secret is never printed (pass
@@ -308,7 +308,7 @@ the refresh token from the environment so the secret is never printed (pass
 ```sh
 VNOPT_REFRESH_TOKEN=... python scripts/smoke_test.py \
   --api-url https://vn-portfolio-optimizer-re.vercel.app \
-  --web-url https://vn-portfolio-web.vercel.app
+  --web-url https://dudiligence.vercel.app
 ```
 
 Roll back a bad deploy with `vercel rollback` (run from the project directory);

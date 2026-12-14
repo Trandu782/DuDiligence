@@ -58,7 +58,7 @@ class Settings(BaseSettings):
 
     # Comma-separated allowed CORS origins (VNOPT_CORS_ORIGINS). Wildcard '*' is
     # rejected; when empty, defaults to local Next.js dev origins in development
-    # and [] in production.
+    # and the production web domains in production.
     cors_origins: str = ""
 
     # Toggle for the in-memory API rate limiter (VNOPT_RATE_LIMIT_ENABLED).
@@ -74,7 +74,7 @@ class Settings(BaseSettings):
         if origins:
             return origins
         if self.environment.strip().lower() == "production":
-            return []
+            return ["https://dudiligence.vercel.app"]
         return ["http://localhost:3000", "http://127.0.0.1:3000"]
 
 
