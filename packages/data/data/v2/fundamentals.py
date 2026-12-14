@@ -15,7 +15,7 @@ The precompute job stores each ticker's trimmed ratios and a precomputed default
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import date
+from datetime import date, timedelta
 from statistics import fmean
 from statistics import median as _median
 from typing import Literal
@@ -51,6 +51,98 @@ from data.v2.store import V2Store
 
 #: Peer-set variants the Fundamentals toggle offers.
 PeerVariant = Literal["all", "liquidity", "vn100"]
+
+#: Strict reporting lag (calendar days) after Q1-Q3 quarter-end before ratios are visible.
+REPORTING_LAG_QUARTER_DAYS = 45
+#: Strict reporting lag (calendar days) after Q4/FY year-end before ratios are visible.
+REPORTING_LAG_ANNUAL_DAYS = 90
+
+
+class PointInTimeRatioRow(BaseModel):
+    """Strictly lagged point-in-time ratio snapshot for backtest/factor engines."""
+
+    model_config = ConfigDict(frozen=True)
+
+    symbol: str
+    period_end: date
+    period_type: Literal["annual", "quarter", "ttm"]
+    available_date: date
+    roe: float | None = None
+    pe: float | None = None
+    pb: float | None = None
+    debt_to_equity: float | None = None
+
+
+def reporting_lag_days(period_end: date, period_type: str) -> int:
+    """Return strict reporting lag in days: 45 for Q1-Q3, 90 for Q4/FY."""
+    if period_type == "annual" or period_end.month == 12:
+        return REPORTING_LAG_ANNUAL_DAYS
+    return REPORTING_LAG_QUARTER_DAYS
+
+
+def _optional_float(value: float | None) -> float | None:
+    if value is None:
+        return None
+    fval = float(value)
+    return fval if fval == fval else None
+
+
+def load_point_in_time_ratios(
+    session_factory: sessionmaker[Session],
+    symbols: Sequence[str],
+    *,
+    as_of_end: date | None = None,
+) -> dict[str, tuple[PointInTimeRatioRow, ...]]:
+    """Load strictly lagged quarterly/annual ratios for ``symbols``.
+
+    Routes transparently through ``session_factory`` (Cloudflare R2 ``/tmp``
+    SQLite snapshot, Supabase, or local SQLite). Every returned row carries
+    ``available_date = period_end + reporting_lag_days(period_end, period_type)``
+    (45 days for Q1-Q3, 90 days for Q4/FY), and rows with
+    ``available_date > as_of_end`` are excluded at load time.
+    """
+    unique = [s.strip().upper() for s in symbols if s.strip()]
+    if not unique:
+        return {}
+
+    max_period = (
+        as_of_end - timedelta(days=REPORTING_LAG_QUARTER_DAYS)
+        if as_of_end is not None
+        else None
+    )
+    with session_scope(session_factory) as session:
+        raw_by_symbol = V2Store(session).list_ratios_history_for_symbols(
+            unique, max_period=max_period
+        )
+
+    out: dict[str, tuple[PointInTimeRatioRow, ...]] = {}
+    for sym in unique:
+        records = raw_by_symbol.get(sym, ())
+        rows: list[PointInTimeRatioRow] = []
+        for rec in records:
+            lag = reporting_lag_days(rec.period, rec.period_type)
+            avail = rec.period + timedelta(days=lag)
+            if as_of_end is not None and avail > as_of_end:
+                continue
+            ratios = rec.ratios or {}
+            debt_to_equity = ratios.get("debtEquity")
+            if debt_to_equity is None:
+                debt_to_equity = ratios.get("debt_to_equity")
+            rows.append(
+                PointInTimeRatioRow(
+                    symbol=sym,
+                    period_end=rec.period,
+                    period_type=rec.period_type,
+                    available_date=avail,
+                    roe=_optional_float(ratios.get("roe")),
+                    pe=_optional_float(ratios.get("pe")),
+                    pb=_optional_float(ratios.get("pb")),
+                    debt_to_equity=_optional_float(debt_to_equity),
+                )
+            )
+        rows.sort(key=lambda r: (r.period_end, r.available_date, r.period_type))
+        out[sym] = tuple(rows)
+    return out
 
 
 def _usable_values(
@@ -419,13 +511,18 @@ class FundamentalsService:
 
 
 __all__ = [
+    "REPORTING_LAG_ANNUAL_DAYS",
+    "REPORTING_LAG_QUARTER_DAYS",
     "AvailablePeriod",
     "FundamentalsComparison",
     "FundamentalsService",
     "PeerStatistic",
     "PeerVariant",
+    "PointInTimeRatioRow",
     "RatioPeerComparison",
     "aggregate_sector_statistics",
     "compute_sector_statistic",
+    "load_point_in_time_ratios",
+    "reporting_lag_days",
     "select_peer_tickers",
 ]

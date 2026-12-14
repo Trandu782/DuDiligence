@@ -138,6 +138,13 @@ registration** — see `docs/EXTENDING.md`. Deferred features
   (VN100-only Beta under `/optimize`), with continuous daily weight drift and
   Vietnamese brokerage fee + sell tax deductions. Pure Python (`numpy`,
   `pandas`, `scipy`, `pydantic` only).
+- **`core.strategy_lab`** *(planned Beta — `docs/strategy-lab/BETA_PLAN.md`)* —
+  isolated composable 2-axis VND cash-flow backtester (`FundingSchedule` ×
+  `AllocationStrategy`, optional `trend_filter_cash` overlay, fractional vs.
+  100-share board-lot execution, XIRR/TWR/cost-drag metrics). Pure Python
+  (`numpy`, `pandas`, `scipy`, `pydantic` only; `15.0s` budget). Planned behind
+  `/api/v1/strategy-lab` and the standalone `/strategy-lab` web tab (local React
+  state only, never persisted in `app-store.ts`).
 
 ## Data layer
 

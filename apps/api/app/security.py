@@ -28,6 +28,7 @@ _COMPUTE_PATHS = frozenset(
         "/api/v1/optimize",
         "/api/v1/risk",
         "/api/v1/risk/compare",
+        "/api/v1/strategy-lab/run",
         "/api/v1/universe/compare",
         "/api/v1/v2/analytics",
     }

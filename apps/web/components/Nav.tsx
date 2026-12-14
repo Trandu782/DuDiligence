@@ -9,6 +9,7 @@ import { DataFreshnessBadge } from "@/components/DataFreshnessBadge";
 import { Badge } from "@/components/ui/Badge";
 import { MenuIcon, XIcon } from "@/components/ui/Icons";
 import { isIntradayBetaEnabled } from "@/lib/intraday";
+import { isStrategyLabBetaEnabled } from "@/lib/strategy-lab/feature";
 
 interface NavItem {
   href: string;
@@ -26,9 +27,15 @@ const baseLinks: NavItem[] = [
   { href: "/settings", label: "Settings" },
 ];
 
-const links: NavItem[] = isIntradayBetaEnabled()
-  ? [...baseLinks, { href: "/intraday", label: "Intraday", beta: true }]
-  : baseLinks;
+const links: NavItem[] = [
+  ...baseLinks,
+  ...(isStrategyLabBetaEnabled()
+    ? [{ href: "/strategy-lab", label: "Strategy Lab", beta: true }]
+    : []),
+  ...(isIntradayBetaEnabled()
+    ? [{ href: "/intraday", label: "Intraday", beta: true }]
+    : []),
+];
 
 export function Nav() {
   const pathname = usePathname();

@@ -1180,6 +1180,34 @@ class V2Store:
             rows.extend(_ratio_record(row) for row in self._session.scalars(statement))
         return rows
 
+    def list_ratios_history_for_symbols(
+        self,
+        symbols: Sequence[str],
+        *,
+        max_period: date | None = None,
+        chunk_size: int = 200,
+    ) -> dict[str, list[RatioRecord]]:
+        """Return all stored ratio periods per symbol, ordered oldest period first."""
+        unique = sorted({symbol.strip().upper() for symbol in symbols if symbol.strip()})
+        if not unique:
+            return {}
+        grouped: dict[str, list[RatioRecord]] = {}
+        for idx in range(0, len(unique), chunk_size):
+            chunk = unique[idx : idx + chunk_size]
+            statement = select(V2FinancialRatio).where(
+                V2FinancialRatio.symbol_code.in_(chunk)
+            )
+            if max_period is not None:
+                statement = statement.where(V2FinancialRatio.period <= max_period)
+            statement = statement.order_by(
+                V2FinancialRatio.symbol_code,
+                V2FinancialRatio.period.asc(),
+                V2FinancialRatio.period_type.asc(),
+            )
+            for row in self._session.scalars(statement):
+                grouped.setdefault(row.symbol_code.upper(), []).append(_ratio_record(row))
+        return grouped
+
     def get_ratio(
         self, symbol: str, period: date, period_type: str
     ) -> RatioRecord | None:

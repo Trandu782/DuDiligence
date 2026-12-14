@@ -845,7 +845,7 @@
           },
           "weight_snapshots": {
             "items": {
-              "$ref": "#/components/schemas/WeightSnapshotResponse"
+              "$ref": "#/components/schemas/app__api__v1__backtest__schemas__WeightSnapshotResponse"
             },
             "title": "Weight Snapshots",
             "type": "array"
@@ -1317,6 +1317,52 @@
         "title": "BreadthBlock",
         "type": "object"
       },
+      "CalendarRebalanceFrequency": {
+        "enum": [
+          "weekly",
+          "biweekly",
+          "monthly",
+          "quarterly",
+          "annual"
+        ],
+        "type": "string"
+      },
+      "CashFlowEventResponse": {
+        "description": "One external transfer between reserve cash and the deployed portfolio.",
+        "properties": {
+          "amount_vnd": {
+            "title": "Amount Vnd",
+            "type": "number"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "amount_vnd",
+          "kind"
+        ],
+        "title": "CashFlowEventResponse",
+        "type": "object"
+      },
+      "CashYieldMode": {
+        "enum": [
+          "zero",
+          "risk_free"
+        ],
+        "type": "string"
+      },
       "ComparePortfolioBlock": {
         "description": "One portfolio's weights, metrics and growth series in the comparison.",
         "properties": {
@@ -1342,6 +1388,29 @@
           "performance"
         ],
         "title": "ComparePortfolioBlock",
+        "type": "object"
+      },
+      "ComponentSpec": {
+        "additionalProperties": false,
+        "description": "Identifier plus optional parameter dict for a registered Strategy Lab axis.",
+        "properties": {
+          "id": {
+            "description": "Registered component identifier.",
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "description": "Optional parameter dictionary validated by the component schema.",
+            "title": "Params",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "ComponentSpec",
         "type": "object"
       },
       "ConstituentInfluence": {
@@ -3678,6 +3747,13 @@
         "title": "LiquidityRecord",
         "type": "object"
       },
+      "LotMode": {
+        "enum": [
+          "fractional",
+          "board_lot_100"
+        ],
+        "type": "string"
+      },
       "MarketHeatmapPayload": {
         "description": "Market-wide heatmap payload grouped client-side by ICB sector.",
         "properties": {
@@ -5770,6 +5846,54 @@
         "title": "RebalanceResponse",
         "type": "object"
       },
+      "RebalanceTriggerMode": {
+        "enum": [
+          "none",
+          "calendar",
+          "threshold_band"
+        ],
+        "type": "string"
+      },
+      "RebalanceTriggerParams": {
+        "additionalProperties": false,
+        "description": "Parameter schema for ``rebalance_trigger``.",
+        "properties": {
+          "drift_band": {
+            "default": 0.05,
+            "description": "Absolute weight-drift band used when mode='threshold_band' (e.g. 0.05 == +/- 5 percentage points).",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Drift Band",
+            "type": "number"
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/CalendarRebalanceFrequency",
+            "default": "monthly",
+            "description": "Calendar rebalance cadence used when mode='calendar': weekly, biweekly, monthly, quarterly, or annual."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RebalanceTriggerMode",
+            "default": "none",
+            "description": "Rebalance trigger mode: 'none' (no active selling to rebalance), 'calendar' (periodic schedule), or 'threshold_band' (drift-triggered)."
+          },
+          "turnover_cap": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional gross turnover cap passed through to ThresholdBand when mode='threshold_band'.",
+            "title": "Turnover Cap"
+          }
+        },
+        "title": "RebalanceTriggerParams",
+        "type": "object"
+      },
       "ReturnPoint": {
         "description": "One serialisable daily simple return.",
         "properties": {
@@ -6558,6 +6682,636 @@
         "title": "StockPerformanceBlock",
         "type": "object"
       },
+      "StrategyLabAssumptions": {
+        "description": "Echoed user settings plus Vietnamese market rules and data snapshot date.",
+        "properties": {
+          "brokerage_fee_rate": {
+            "title": "Brokerage Fee Rate",
+            "type": "number"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of"
+          },
+          "lot_size": {
+            "title": "Lot Size",
+            "type": "integer"
+          },
+          "risk_free_rate": {
+            "title": "Risk Free Rate",
+            "type": "number"
+          },
+          "sell_tax": {
+            "title": "Sell Tax",
+            "type": "number"
+          }
+        },
+        "required": [
+          "brokerage_fee_rate",
+          "risk_free_rate",
+          "sell_tax",
+          "lot_size"
+        ],
+        "title": "StrategyLabAssumptions",
+        "type": "object"
+      },
+      "StrategyLabComponentOption": {
+        "description": "Registry metadata for one funding schedule or allocation strategy.",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parameter_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parameter Schema"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "parameter_schema"
+        ],
+        "title": "StrategyLabComponentOption",
+        "type": "object"
+      },
+      "StrategyLabDefaults": {
+        "description": "Conservative defaults preselected by the Strategy Lab UI.",
+        "properties": {
+          "benchmark": {
+            "title": "Benchmark",
+            "type": "string"
+          },
+          "cash_yield_mode": {
+            "$ref": "#/components/schemas/CashYieldMode"
+          },
+          "lot_mode": {
+            "$ref": "#/components/schemas/LotMode"
+          },
+          "max_weight": {
+            "title": "Max Weight",
+            "type": "number"
+          },
+          "total_budget_vnd": {
+            "title": "Total Budget Vnd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "total_budget_vnd",
+          "lot_mode",
+          "cash_yield_mode",
+          "max_weight",
+          "benchmark"
+        ],
+        "title": "StrategyLabDefaults",
+        "type": "object"
+      },
+      "StrategyLabMetricsResponse": {
+        "description": "Summary performance, risk, turnover, and cost metrics for one strategy.",
+        "properties": {
+          "annual_turnover": {
+            "title": "Annual Turnover",
+            "type": "number"
+          },
+          "annualized_volatility": {
+            "title": "Annualized Volatility",
+            "type": "number"
+          },
+          "cost_drag_pct": {
+            "title": "Cost Drag Pct",
+            "type": "number"
+          },
+          "ending_reserve_cash_vnd": {
+            "title": "Ending Reserve Cash Vnd",
+            "type": "number"
+          },
+          "ending_residual_cash_vnd": {
+            "title": "Ending Residual Cash Vnd",
+            "type": "number"
+          },
+          "final_value_vnd": {
+            "title": "Final Value Vnd",
+            "type": "number"
+          },
+          "max_drawdown": {
+            "title": "Max Drawdown",
+            "type": "number"
+          },
+          "net_profit_pct": {
+            "title": "Net Profit Pct",
+            "type": "number"
+          },
+          "net_profit_vnd": {
+            "title": "Net Profit Vnd",
+            "type": "number"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe"
+          },
+          "total_budget_vnd": {
+            "title": "Total Budget Vnd",
+            "type": "number"
+          },
+          "total_fees_and_tax_vnd": {
+            "title": "Total Fees And Tax Vnd",
+            "type": "number"
+          },
+          "total_fees_vnd": {
+            "title": "Total Fees Vnd",
+            "type": "number"
+          },
+          "total_invested_vnd": {
+            "title": "Total Invested Vnd",
+            "type": "number"
+          },
+          "total_tax_vnd": {
+            "title": "Total Tax Vnd",
+            "type": "number"
+          },
+          "twr": {
+            "title": "Twr",
+            "type": "number"
+          },
+          "xirr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xirr"
+          }
+        },
+        "required": [
+          "total_budget_vnd",
+          "total_invested_vnd",
+          "ending_reserve_cash_vnd",
+          "final_value_vnd",
+          "net_profit_vnd",
+          "net_profit_pct",
+          "xirr",
+          "twr",
+          "annualized_volatility",
+          "sharpe",
+          "max_drawdown",
+          "annual_turnover",
+          "total_fees_and_tax_vnd",
+          "cost_drag_pct",
+          "total_fees_vnd",
+          "total_tax_vnd",
+          "ending_residual_cash_vnd"
+        ],
+        "title": "StrategyLabMetricsResponse",
+        "type": "object"
+      },
+      "StrategyLabOptionsResponse": {
+        "description": "Available Strategy Lab funding schedules, allocations, overlays, and limits.",
+        "properties": {
+          "allocation_strategies": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyLabComponentOption"
+            },
+            "title": "Allocation Strategies",
+            "type": "array"
+          },
+          "benchmarks": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Benchmarks",
+            "type": "array"
+          },
+          "cash_yield_modes": {
+            "items": {
+              "$ref": "#/components/schemas/CashYieldMode"
+            },
+            "title": "Cash Yield Modes",
+            "type": "array"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/StrategyLabDefaults"
+          },
+          "funding_schedules": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyLabComponentOption"
+            },
+            "title": "Funding Schedules",
+            "type": "array"
+          },
+          "lot_modes": {
+            "items": {
+              "$ref": "#/components/schemas/LotMode"
+            },
+            "title": "Lot Modes",
+            "type": "array"
+          },
+          "max_stocks": {
+            "title": "Max Stocks",
+            "type": "integer"
+          },
+          "max_strategies": {
+            "default": 6,
+            "title": "Max Strategies",
+            "type": "integer"
+          },
+          "rebalance_triggers": {
+            "items": {
+              "enum": [
+                "none",
+                "calendar",
+                "threshold_band"
+              ],
+              "type": "string"
+            },
+            "title": "Rebalance Triggers",
+            "type": "array"
+          },
+          "trend_filter_scopes": {
+            "items": {
+              "enum": [
+                "benchmark",
+                "per_stock"
+              ],
+              "type": "string"
+            },
+            "title": "Trend Filter Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "funding_schedules",
+          "allocation_strategies",
+          "trend_filter_scopes",
+          "rebalance_triggers",
+          "benchmarks",
+          "lot_modes",
+          "cash_yield_modes",
+          "max_stocks",
+          "defaults"
+        ],
+        "title": "StrategyLabOptionsResponse",
+        "type": "object"
+      },
+      "StrategyLabRunRequest": {
+        "description": "Request payload for running a Strategy Lab multi-strategy comparison.",
+        "properties": {
+          "benchmark": {
+            "default": "VNINDEX",
+            "title": "Benchmark",
+            "type": "string"
+          },
+          "cash_yield_mode": {
+            "$ref": "#/components/schemas/CashYieldMode",
+            "default": "zero"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "lot_mode": {
+            "$ref": "#/components/schemas/LotMode",
+            "default": "board_lot_100"
+          },
+          "max_sector_weight": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Sector Weight"
+          },
+          "max_weight": {
+            "default": 0.25,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Max Weight",
+            "type": "number"
+          },
+          "sectors": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sectors"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "strategies": {
+            "items": {
+              "$ref": "#/components/schemas/StrategySpecRequest"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Strategies",
+            "type": "array"
+          },
+          "symbols": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30,
+            "minItems": 1,
+            "title": "Symbols",
+            "type": "array"
+          },
+          "total_budget_vnd": {
+            "default": 100000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Total Budget Vnd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "symbols",
+          "start",
+          "end",
+          "strategies"
+        ],
+        "title": "StrategyLabRunRequest",
+        "type": "object"
+      },
+      "StrategyLabRunResponse": {
+        "description": "Complete Strategy Lab simulation response.",
+        "properties": {
+          "assumptions": {
+            "$ref": "#/components/schemas/StrategyLabAssumptions"
+          },
+          "baselines": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyLabSeriesResponse"
+            },
+            "title": "Baselines",
+            "type": "array"
+          },
+          "cash_yield_mode": {
+            "$ref": "#/components/schemas/CashYieldMode"
+          },
+          "compute_ms": {
+            "title": "Compute Ms",
+            "type": "number"
+          },
+          "dates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dates",
+            "type": "array"
+          },
+          "lot_mode": {
+            "$ref": "#/components/schemas/LotMode"
+          },
+          "strategies": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyLabSeriesResponse"
+            },
+            "title": "Strategies",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "dates",
+          "strategies",
+          "baselines",
+          "warnings",
+          "assumptions",
+          "lot_mode",
+          "cash_yield_mode",
+          "compute_ms"
+        ],
+        "title": "StrategyLabRunResponse",
+        "type": "object"
+      },
+      "StrategyLabSeriesResponse": {
+        "description": "Aligned daily VND curves, TWR series, drawdown, and metrics for one strategy.",
+        "properties": {
+          "average_weights": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Average Weights",
+            "type": "object"
+          },
+          "cash_flows": {
+            "items": {
+              "$ref": "#/components/schemas/CashFlowEventResponse"
+            },
+            "title": "Cash Flows",
+            "type": "array"
+          },
+          "cash_vnd": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Cash Vnd",
+            "type": "array"
+          },
+          "cumulative_contributed_vnd": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Cumulative Contributed Vnd",
+            "type": "array"
+          },
+          "dates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dates",
+            "type": "array"
+          },
+          "drawdown": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Drawdown",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "invested_equity_vnd": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Invested Equity Vnd",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/StrategyLabMetricsResponse"
+          },
+          "reserve_cash_vnd": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Reserve Cash Vnd",
+            "type": "array"
+          },
+          "residual_cash_vnd": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Residual Cash Vnd",
+            "type": "array"
+          },
+          "total_value_vnd": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Total Value Vnd",
+            "type": "array"
+          },
+          "trade_count": {
+            "default": 0,
+            "title": "Trade Count",
+            "type": "integer"
+          },
+          "twr_growth_100": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Twr Growth 100",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          },
+          "weight_snapshots": {
+            "items": {
+              "$ref": "#/components/schemas/app__api__v1__strategy_lab__schemas__WeightSnapshotResponse"
+            },
+            "title": "Weight Snapshots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "dates",
+          "total_value_vnd",
+          "invested_equity_vnd",
+          "cash_vnd",
+          "cumulative_contributed_vnd",
+          "twr_growth_100",
+          "drawdown",
+          "residual_cash_vnd",
+          "reserve_cash_vnd",
+          "metrics"
+        ],
+        "title": "StrategyLabSeriesResponse",
+        "type": "object"
+      },
+      "StrategySpecRequest": {
+        "description": "One composable strategy slot: Funding x Allocation + Overlay + Rebalance.",
+        "properties": {
+          "allocation": {
+            "$ref": "#/components/schemas/ComponentSpec"
+          },
+          "funding": {
+            "$ref": "#/components/schemas/ComponentSpec"
+          },
+          "id": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "rebalance_trigger": {
+            "$ref": "#/components/schemas/RebalanceTriggerParams"
+          },
+          "trend_filter": {
+            "$ref": "#/components/schemas/TrendFilterCashParams"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "StrategySpecRequest",
+        "type": "object"
+      },
       "SymbolInfo": {
         "description": "A tradable symbol and the provider that reported it.",
         "properties": {
@@ -6917,6 +7671,46 @@
         ],
         "title": "TickerSnapshot",
         "type": "object"
+      },
+      "TrendFilterCashParams": {
+        "additionalProperties": false,
+        "description": "Parameter schema for the optional ``trend_filter_cash`` overlay.",
+        "properties": {
+          "enabled": {
+            "default": false,
+            "description": "Enable the binary SMA trend-filter cash overlay.",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "reallocate_cash": {
+            "default": false,
+            "description": "Only applies when scope='per_stock'. When False, risk-off stock weights rotate to residual_cash; when True, remaining risk-on stocks are re-normalized.",
+            "title": "Reallocate Cash",
+            "type": "boolean"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/TrendFilterScope",
+            "default": "benchmark",
+            "description": "Trend signal scope: 'benchmark' rotates the entire portfolio to cash when the benchmark closes below its SMA; 'per_stock' filters each ticker against its own SMA."
+          },
+          "sma_window": {
+            "default": 200,
+            "description": "Simple moving average window in trading days (20 to 300).",
+            "maximum": 300.0,
+            "minimum": 20.0,
+            "title": "Sma Window",
+            "type": "integer"
+          }
+        },
+        "title": "TrendFilterCashParams",
+        "type": "object"
+      },
+      "TrendFilterScope": {
+        "enum": [
+          "benchmark",
+          "per_stock"
+        ],
+        "type": "string"
       },
       "UniverseBuildRequest": {
         "description": "Inputs for building the universe.",
@@ -7492,28 +8286,6 @@
         "title": "ValidationError",
         "type": "object"
       },
-      "WeightSnapshotResponse": {
-        "description": "Target portfolio weights applied on one rebalance date.",
-        "properties": {
-          "date": {
-            "title": "Date",
-            "type": "string"
-          },
-          "weights": {
-            "additionalProperties": {
-              "type": "number"
-            },
-            "title": "Weights",
-            "type": "object"
-          }
-        },
-        "required": [
-          "date",
-          "weights"
-        ],
-        "title": "WeightSnapshotResponse",
-        "type": "object"
-      },
       "Window": {
         "description": "The effective analysis window, in trading days.",
         "properties": {
@@ -7538,6 +8310,28 @@
           "end"
         ],
         "title": "Window",
+        "type": "object"
+      },
+      "app__api__v1__backtest__schemas__WeightSnapshotResponse": {
+        "description": "Target portfolio weights applied on one rebalance date.",
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "weights": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Weights",
+            "type": "object"
+          }
+        },
+        "required": [
+          "date",
+          "weights"
+        ],
+        "title": "WeightSnapshotResponse",
         "type": "object"
       },
       "app__api__v1__optimize__OptionResponse": {
@@ -7649,6 +8443,28 @@
           "parameter_schema"
         ],
         "title": "OptionResponse",
+        "type": "object"
+      },
+      "app__api__v1__strategy_lab__schemas__WeightSnapshotResponse": {
+        "description": "Target portfolio weights applied on one allocation or rebalance date.",
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "weights": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Weights",
+            "type": "object"
+          }
+        },
+        "required": [
+          "date",
+          "weights"
+        ],
+        "title": "WeightSnapshotResponse",
         "type": "object"
       }
     }
@@ -8916,6 +9732,70 @@
         "summary": "Read Settings",
         "tags": [
           "settings"
+        ]
+      }
+    },
+    "/api/v1/strategy-lab/options": {
+      "get": {
+        "description": "Return registered funding schedules, allocations, overlays, and limits.",
+        "operationId": "get_strategy_lab_options_api_v1_strategy_lab_options_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyLabOptionsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Strategy Lab Options",
+        "tags": [
+          "strategy-lab"
+        ]
+      }
+    },
+    "/api/v1/strategy-lab/run": {
+      "post": {
+        "description": "Simulate 1 to 6 composable strategies with VND cash-flow accounting.",
+        "operationId": "run_strategy_lab_endpoint_api_v1_strategy_lab_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyLabRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyLabRunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Strategy Lab Endpoint",
+        "tags": [
+          "strategy-lab"
         ]
       }
     },

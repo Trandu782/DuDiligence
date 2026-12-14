@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -26,6 +27,7 @@ from app.api.v1.portfolio import router as portfolio_router
 from app.api.v1.rebalance import router as rebalance_router
 from app.api.v1.risk import router as risk_router
 from app.api.v1.settings import router as settings_router
+from app.api.v1.strategy_lab import router as strategy_lab_router
 from app.api.v1.universe import router as universe_router
 from app.api.v1.v2 import router as v2_router
 from app.backend_middleware import DatabaseBackendMiddleware
@@ -142,6 +144,13 @@ def create_app() -> FastAPI:
     application.include_router(backtest_router, prefix=API_V1_PREFIX)
     application.include_router(v2_router, prefix=API_V1_PREFIX)
     application.include_router(intraday_router, prefix=API_V1_PREFIX)
+    if os.getenv("STRATEGY_LAB_BETA_ENABLED", "true").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }:
+        application.include_router(strategy_lab_router, prefix=API_V1_PREFIX)
     return application
 
 

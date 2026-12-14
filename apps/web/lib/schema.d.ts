@@ -594,6 +594,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/strategy-lab/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Strategy Lab Options
+         * @description Return registered funding schedules, allocations, overlays, and limits.
+         */
+        get: operations["get_strategy_lab_options_api_v1_strategy_lab_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategy-lab/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Strategy Lab Endpoint
+         * @description Simulate 1 to 6 composable strategies with VND cash-flow accounting.
+         */
+        post: operations["run_strategy_lab_endpoint_api_v1_strategy_lab_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/symbols": {
         parameters: {
             query?: never;
@@ -1287,7 +1327,7 @@ export interface components {
             net_growth: number[];
             net_metrics: components["schemas"]["BacktestMetricsResponse"];
             /** Weight Snapshots */
-            weight_snapshots?: components["schemas"]["WeightSnapshotResponse"][];
+            weight_snapshots?: components["schemas"]["app__api__v1__backtest__schemas__WeightSnapshotResponse"][];
         };
         /**
          * BenchmarkMetrics
@@ -1489,6 +1529,27 @@ export interface components {
              */
             unchanged: number;
         };
+        /** @enum {string} */
+        CalendarRebalanceFrequency: "weekly" | "biweekly" | "monthly" | "quarterly" | "annual";
+        /**
+         * CashFlowEventResponse
+         * @description One external transfer between reserve cash and the deployed portfolio.
+         */
+        CashFlowEventResponse: {
+            /** Amount Vnd */
+            amount_vnd: number;
+            /** Date */
+            date: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** @enum {string} */
+        CashYieldMode: "zero" | "risk_free";
         /**
          * ComparePortfolioBlock
          * @description One portfolio's weights, metrics and growth series in the comparison.
@@ -1502,6 +1563,24 @@ export interface components {
             /** Weights */
             weights: {
                 [key: string]: number;
+            };
+        };
+        /**
+         * ComponentSpec
+         * @description Identifier plus optional parameter dict for a registered Strategy Lab axis.
+         */
+        ComponentSpec: {
+            /**
+             * Id
+             * @description Registered component identifier.
+             */
+            id: string;
+            /**
+             * Params
+             * @description Optional parameter dictionary validated by the component schema.
+             */
+            params?: {
+                [key: string]: unknown;
             };
         };
         /**
@@ -2526,6 +2605,8 @@ export interface components {
              */
             window: number;
         };
+        /** @enum {string} */
+        LotMode: "fractional" | "board_lot_100";
         /**
          * MarketHeatmapPayload
          * @description Market-wide heatmap payload grouped client-side by ICB sector.
@@ -3457,6 +3538,35 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
+        /** @enum {string} */
+        RebalanceTriggerMode: "none" | "calendar" | "threshold_band";
+        /**
+         * RebalanceTriggerParams
+         * @description Parameter schema for ``rebalance_trigger``.
+         */
+        RebalanceTriggerParams: {
+            /**
+             * Drift Band
+             * @description Absolute weight-drift band used when mode='threshold_band' (e.g. 0.05 == +/- 5 percentage points).
+             * @default 0.05
+             */
+            drift_band: number;
+            /**
+             * @description Calendar rebalance cadence used when mode='calendar': weekly, biweekly, monthly, quarterly, or annual.
+             * @default monthly
+             */
+            frequency: components["schemas"]["CalendarRebalanceFrequency"];
+            /**
+             * @description Rebalance trigger mode: 'none' (no active selling to rebalance), 'calendar' (periodic schedule), or 'threshold_band' (drift-triggered).
+             * @default none
+             */
+            mode: components["schemas"]["RebalanceTriggerMode"];
+            /**
+             * Turnover Cap
+             * @description Optional gross turnover cap passed through to ThresholdBand when mode='threshold_band'.
+             */
+            turnover_cap?: number | null;
+        };
         /**
          * ReturnPoint
          * @description One serialisable daily simple return.
@@ -3826,6 +3936,243 @@ export interface components {
             volatility: number;
         };
         /**
+         * StrategyLabAssumptions
+         * @description Echoed user settings plus Vietnamese market rules and data snapshot date.
+         */
+        StrategyLabAssumptions: {
+            /** Brokerage Fee Rate */
+            brokerage_fee_rate: number;
+            /** Data As Of */
+            data_as_of?: string | null;
+            /** Lot Size */
+            lot_size: number;
+            /** Risk Free Rate */
+            risk_free_rate: number;
+            /** Sell Tax */
+            sell_tax: number;
+        };
+        /**
+         * StrategyLabComponentOption
+         * @description Registry metadata for one funding schedule or allocation strategy.
+         */
+        StrategyLabComponentOption: {
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Parameter Schema */
+            parameter_schema: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * StrategyLabDefaults
+         * @description Conservative defaults preselected by the Strategy Lab UI.
+         */
+        StrategyLabDefaults: {
+            /** Benchmark */
+            benchmark: string;
+            cash_yield_mode: components["schemas"]["CashYieldMode"];
+            lot_mode: components["schemas"]["LotMode"];
+            /** Max Weight */
+            max_weight: number;
+            /** Total Budget Vnd */
+            total_budget_vnd: number;
+        };
+        /**
+         * StrategyLabMetricsResponse
+         * @description Summary performance, risk, turnover, and cost metrics for one strategy.
+         */
+        StrategyLabMetricsResponse: {
+            /** Annual Turnover */
+            annual_turnover: number;
+            /** Annualized Volatility */
+            annualized_volatility: number;
+            /** Cost Drag Pct */
+            cost_drag_pct: number;
+            /** Ending Reserve Cash Vnd */
+            ending_reserve_cash_vnd: number;
+            /** Ending Residual Cash Vnd */
+            ending_residual_cash_vnd: number;
+            /** Final Value Vnd */
+            final_value_vnd: number;
+            /** Max Drawdown */
+            max_drawdown: number;
+            /** Net Profit Pct */
+            net_profit_pct: number;
+            /** Net Profit Vnd */
+            net_profit_vnd: number;
+            /** Sharpe */
+            sharpe: number | null;
+            /** Total Budget Vnd */
+            total_budget_vnd: number;
+            /** Total Fees And Tax Vnd */
+            total_fees_and_tax_vnd: number;
+            /** Total Fees Vnd */
+            total_fees_vnd: number;
+            /** Total Invested Vnd */
+            total_invested_vnd: number;
+            /** Total Tax Vnd */
+            total_tax_vnd: number;
+            /** Twr */
+            twr: number;
+            /** Xirr */
+            xirr: number | null;
+        };
+        /**
+         * StrategyLabOptionsResponse
+         * @description Available Strategy Lab funding schedules, allocations, overlays, and limits.
+         */
+        StrategyLabOptionsResponse: {
+            /** Allocation Strategies */
+            allocation_strategies: components["schemas"]["StrategyLabComponentOption"][];
+            /** Benchmarks */
+            benchmarks: string[];
+            /** Cash Yield Modes */
+            cash_yield_modes: components["schemas"]["CashYieldMode"][];
+            defaults: components["schemas"]["StrategyLabDefaults"];
+            /** Funding Schedules */
+            funding_schedules: components["schemas"]["StrategyLabComponentOption"][];
+            /** Lot Modes */
+            lot_modes: components["schemas"]["LotMode"][];
+            /** Max Stocks */
+            max_stocks: number;
+            /**
+             * Max Strategies
+             * @default 6
+             */
+            max_strategies: number;
+            /** Rebalance Triggers */
+            rebalance_triggers: ("none" | "calendar" | "threshold_band")[];
+            /** Trend Filter Scopes */
+            trend_filter_scopes: ("benchmark" | "per_stock")[];
+        };
+        /**
+         * StrategyLabRunRequest
+         * @description Request payload for running a Strategy Lab multi-strategy comparison.
+         */
+        StrategyLabRunRequest: {
+            /**
+             * Benchmark
+             * @default VNINDEX
+             */
+            benchmark: string;
+            /** @default zero */
+            cash_yield_mode: components["schemas"]["CashYieldMode"];
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** @default board_lot_100 */
+            lot_mode: components["schemas"]["LotMode"];
+            /** Max Sector Weight */
+            max_sector_weight?: number | null;
+            /**
+             * Max Weight
+             * @default 0.25
+             */
+            max_weight: number;
+            /** Sectors */
+            sectors?: {
+                [key: string]: string;
+            } | null;
+            settings?: components["schemas"]["UserSettings"] | null;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /** Strategies */
+            strategies: components["schemas"]["StrategySpecRequest"][];
+            /** Symbols */
+            symbols: string[];
+            /**
+             * Total Budget Vnd
+             * @default 100000000
+             */
+            total_budget_vnd: number;
+        };
+        /**
+         * StrategyLabRunResponse
+         * @description Complete Strategy Lab simulation response.
+         */
+        StrategyLabRunResponse: {
+            assumptions: components["schemas"]["StrategyLabAssumptions"];
+            /** Baselines */
+            baselines: components["schemas"]["StrategyLabSeriesResponse"][];
+            cash_yield_mode: components["schemas"]["CashYieldMode"];
+            /** Compute Ms */
+            compute_ms: number;
+            /** Dates */
+            dates: string[];
+            lot_mode: components["schemas"]["LotMode"];
+            /** Strategies */
+            strategies: components["schemas"]["StrategyLabSeriesResponse"][];
+            /** Warnings */
+            warnings: string[];
+        };
+        /**
+         * StrategyLabSeriesResponse
+         * @description Aligned daily VND curves, TWR series, drawdown, and metrics for one strategy.
+         */
+        StrategyLabSeriesResponse: {
+            /** Average Weights */
+            average_weights?: {
+                [key: string]: number;
+            };
+            /** Cash Flows */
+            cash_flows?: components["schemas"]["CashFlowEventResponse"][];
+            /** Cash Vnd */
+            cash_vnd: number[];
+            /** Cumulative Contributed Vnd */
+            cumulative_contributed_vnd: number[];
+            /** Dates */
+            dates: string[];
+            /** Drawdown */
+            drawdown: number[];
+            /** Id */
+            id: string;
+            /** Invested Equity Vnd */
+            invested_equity_vnd: number[];
+            /** Label */
+            label: string;
+            metrics: components["schemas"]["StrategyLabMetricsResponse"];
+            /** Reserve Cash Vnd */
+            reserve_cash_vnd: number[];
+            /** Residual Cash Vnd */
+            residual_cash_vnd: number[];
+            /** Total Value Vnd */
+            total_value_vnd: number[];
+            /**
+             * Trade Count
+             * @default 0
+             */
+            trade_count: number;
+            /** Twr Growth 100 */
+            twr_growth_100: number[];
+            /** Warnings */
+            warnings?: string[];
+            /** Weight Snapshots */
+            weight_snapshots?: components["schemas"]["app__api__v1__strategy_lab__schemas__WeightSnapshotResponse"][];
+        };
+        /**
+         * StrategySpecRequest
+         * @description One composable strategy slot: Funding x Allocation + Overlay + Rebalance.
+         */
+        StrategySpecRequest: {
+            allocation?: components["schemas"]["ComponentSpec"];
+            funding?: components["schemas"]["ComponentSpec"];
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            rebalance_trigger?: components["schemas"]["RebalanceTriggerParams"];
+            trend_filter?: components["schemas"]["TrendFilterCashParams"];
+        };
+        /**
          * SymbolInfo
          * @description A tradable symbol and the provider that reported it.
          */
@@ -3926,6 +4273,37 @@ export interface components {
             /** Volume Basis */
             volume_basis?: ("matched" | "total") | null;
         };
+        /**
+         * TrendFilterCashParams
+         * @description Parameter schema for the optional ``trend_filter_cash`` overlay.
+         */
+        TrendFilterCashParams: {
+            /**
+             * Enabled
+             * @description Enable the binary SMA trend-filter cash overlay.
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Reallocate Cash
+             * @description Only applies when scope='per_stock'. When False, risk-off stock weights rotate to residual_cash; when True, remaining risk-on stocks are re-normalized.
+             * @default false
+             */
+            reallocate_cash: boolean;
+            /**
+             * @description Trend signal scope: 'benchmark' rotates the entire portfolio to cash when the benchmark closes below its SMA; 'per_stock' filters each ticker against its own SMA.
+             * @default benchmark
+             */
+            scope: components["schemas"]["TrendFilterScope"];
+            /**
+             * Sma Window
+             * @description Simple moving average window in trading days (20 to 300).
+             * @default 200
+             */
+            sma_window: number;
+        };
+        /** @enum {string} */
+        TrendFilterScope: "benchmark" | "per_stock";
         /**
          * UniverseBuildRequest
          * @description Inputs for building the universe.
@@ -4205,18 +4583,6 @@ export interface components {
             type: string;
         };
         /**
-         * WeightSnapshotResponse
-         * @description Target portfolio weights applied on one rebalance date.
-         */
-        WeightSnapshotResponse: {
-            /** Date */
-            date: string;
-            /** Weights */
-            weights: {
-                [key: string]: number;
-            };
-        };
-        /**
          * Window
          * @description The effective analysis window, in trading days.
          */
@@ -4233,6 +4599,18 @@ export interface components {
              * Format: date
              */
             start: string;
+        };
+        /**
+         * WeightSnapshotResponse
+         * @description Target portfolio weights applied on one rebalance date.
+         */
+        app__api__v1__backtest__schemas__WeightSnapshotResponse: {
+            /** Date */
+            date: string;
+            /** Weights */
+            weights: {
+                [key: string]: number;
+            };
         };
         /**
          * OptionResponse
@@ -4281,6 +4659,18 @@ export interface components {
             parameter_schema: {
                 [key: string]: unknown;
             } | null;
+        };
+        /**
+         * WeightSnapshotResponse
+         * @description Target portfolio weights applied on one allocation or rebalance date.
+         */
+        app__api__v1__strategy_lab__schemas__WeightSnapshotResponse: {
+            /** Date */
+            date: string;
+            /** Weights */
+            weights: {
+                [key: string]: number;
+            };
         };
     };
     responses: never;
@@ -5097,6 +5487,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettingsResponse"];
+                };
+            };
+        };
+    };
+    get_strategy_lab_options_api_v1_strategy_lab_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyLabOptionsResponse"];
+                };
+            };
+        };
+    };
+    run_strategy_lab_endpoint_api_v1_strategy_lab_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyLabRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyLabRunResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

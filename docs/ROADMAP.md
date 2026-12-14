@@ -84,6 +84,13 @@ the feature itself waits.
   - `GET /api/v1/backtest/options` and `POST /api/v1/backtest` with VN100-only universe validation and optional `precomputed_returns` fast path.
   - Guided **Out-of-sample reality check** section mounted under `/optimize` (`apps/web/components/backtest/`).
 
+## V2 Beta — Strategy Lab (`/strategy-lab`)
+
+- **Strategy Lab (`core.strategy_lab`, Beta spec in `docs/strategy-lab/BETA_PLAN.md`)**:
+  - Isolated composable 2-axis VND cash-flow backtester (`FundingSchedule` × `AllocationStrategy` + optional `trend_filter_cash` overlay and calendar/`threshold_band` rebalancing) using only `numpy`, `pandas`, `scipy`, and `pydantic` (`15.0s` compute budget).
+  - Supports fair total-budget parity, optional uninvested cash yield, VN brokerage fee + 0.1% sell tax, and fractional vs. 100-share board-lot simulation.
+  - Planned API (`/api/v1/strategy-lab/options`, `/api/v1/strategy-lab/run`) and isolated `/strategy-lab` web tab keeping results in local React state.
+
 ## Removed in V1.1 (may return in V2)
 
 V1.1 simplifies the product to CFA Level 1/2 methods. These V1 features were
