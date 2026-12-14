@@ -104,6 +104,31 @@ def test_calendar_rebalance_indices_all_frequencies() -> None:
     assert len(quarterly) == 5  # Q1..Q4 2024 + Q1 2025
 
 
+def test_calendar_rebalance_indices_relative_to_start_month() -> None:
+    # 2025-12-01 through 2026-12-01 (1 full year starting in December)
+    dates: list[date] = []
+    cur = date(2025, 12, 1)
+    while cur <= date(2026, 12, 1):
+        if cur.weekday() < 5:
+            dates.append(cur)
+        cur += timedelta(days=1)
+
+    quarterly = select_rebalance_indices(dates, frequency="quarterly")
+    annual = select_rebalance_indices(dates, frequency="annual")
+
+    assert [(dates[i].year, dates[i].month) for i in quarterly] == [
+        (2025, 12),
+        (2026, 3),
+        (2026, 6),
+        (2026, 9),
+        (2026, 12),
+    ]
+    assert [(dates[i].year, dates[i].month) for i in annual] == [
+        (2025, 12),
+        (2026, 12),
+    ]
+
+
 def test_threshold_band_trigger_and_turnover_cap() -> None:
     trigger = RebalanceTrigger({"mode": "threshold_band", "drift_band": 0.05})
     symbols = ("FPT", "VCB")

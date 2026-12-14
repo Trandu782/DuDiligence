@@ -73,8 +73,8 @@ def select_rebalance_indices(
     """Select trading-day indices matching ``frequency`` on ``dates``.
 
     Supports ``weekly``, ``biweekly``, ``monthly`` (via
-    :func:`select_cadence_indices`), plus ``quarterly`` and ``annual`` (first
-    trading session of each calendar quarter or year).
+    :func:`select_cadence_indices`), plus ``quarterly`` (every 3 months from
+    the start month) and ``annual`` (every 12 months from the start month).
     """
     if not dates:
         return ()
@@ -82,12 +82,14 @@ def select_rebalance_indices(
     if frequency in ("weekly", "biweekly", "monthly"):
         return select_cadence_indices(dates, frequency=frequency)
 
+    step_months = 3 if frequency == "quarterly" else 12
+    start_ym = dates[0].year * 12 + dates[0].month
     selected: list[int] = []
-    seen: set[tuple[int, int]] = set()
+    seen: set[int] = set()
     for idx, day in enumerate(dates):
-        key = (day.year, (day.month - 1) // 3) if frequency == "quarterly" else (day.year, 0)
-        if key not in seen:
-            seen.add(key)
+        bucket = (day.year * 12 + day.month - start_ym) // step_months
+        if bucket not in seen:
+            seen.add(bucket)
             selected.append(idx)
 
     return tuple(selected) if selected else (0,)

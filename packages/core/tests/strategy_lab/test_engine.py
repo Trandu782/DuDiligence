@@ -22,6 +22,8 @@ from core.strategy_lab import (
     TrendFilterCashParams,
     run_strategy_lab,
 )
+from core.strategy_lab.funding import select_cadence_indices
+from core.strategy_lab.overlays import select_rebalance_indices
 
 
 def _trading_dates(start: date, count: int) -> list[date]:
@@ -359,3 +361,233 @@ def test_engine_validation_bounds() -> None:
             total_budget_vnd=100_000_000.0,
             user_settings=settings,
         )
+
+
+def test_fixed_dca_calendar_rebalance_frequencies_differ() -> None:
+    # Span ~2 full calendar years so annual, quarterly, and monthly cadences diverge clearly.
+    n_days = 520
+    dates = _trading_dates(date(2024, 1, 2), n_days)
+    t_idx = np.arange(n_days, dtype=np.float64)
+    # Strongly diverging asset trajectories force persistent weight drift on every period.
+    p_grow = 20_000.0 * (1.005 ** t_idx)
+    p_flat = np.full(n_days, 20_000.0, dtype=np.float64)
+    p_slow = 20_000.0 * (1.0005 ** t_idx)
+    prices = np.column_stack([p_grow, p_flat, p_slow])
+    settings = UserSettings(brokerage_fee_rate=Decimal("0.0015"), risk_free_rate=0.0)
+
+    specs = [
+        StrategySpec(
+            id="monthly",
+            label="DCA + Monthly Rebalance",
+            funding=ComponentSpec(id="fixed_dca", params={"frequency": "monthly"}),
+            allocation=ComponentSpec(id="equal_weight"),
+            rebalance_trigger=RebalanceTriggerParams(mode="calendar", frequency="monthly"),
+        ),
+        StrategySpec(
+            id="quarterly",
+            label="DCA + Quarterly Rebalance",
+            funding=ComponentSpec(id="fixed_dca", params={"frequency": "monthly"}),
+            allocation=ComponentSpec(id="equal_weight"),
+            rebalance_trigger=RebalanceTriggerParams(mode="calendar", frequency="quarterly"),
+        ),
+        StrategySpec(
+            id="annual",
+            label="DCA + Annual Rebalance",
+            funding=ComponentSpec(id="fixed_dca", params={"frequency": "monthly"}),
+            allocation=ComponentSpec(id="equal_weight"),
+            rebalance_trigger=RebalanceTriggerParams(mode="calendar", frequency="annual"),
+        ),
+        StrategySpec(
+            id="none",
+            label="DCA + No Rebalance",
+            funding=ComponentSpec(id="fixed_dca", params={"frequency": "monthly"}),
+            allocation=ComponentSpec(id="equal_weight"),
+            rebalance_trigger=RebalanceTriggerParams(mode="none"),
+        ),
+    ]
+
+    result = run_strategy_lab(
+        dates=dates,
+        symbols=("GROW", "FLAT", "SLOW"),
+        prices=prices,
+        strategies=specs,
+        total_budget_vnd=240_000_000.0,
+        user_settings=settings,
+    )
+    by_id = {s.id: s for s in result.strategies}
+
+    dca_dates = {dates[i] for i in select_cadence_indices(dates, frequency="monthly")}
+    rebal_dates_by_freq = {
+        freq: {dates[i] for i in select_rebalance_indices(dates, frequency=freq)}
+        for freq in ("monthly", "quarterly", "annual")
+    }
+
+    sell_counts: dict[str, int] = {}
+    for key in ("monthly", "quarterly", "annual", "none"):
+        series = by_id[key]
+        sells = [tr for tr in series.trades if tr.side == "sell"]
+        buys = [tr for tr in series.trades if tr.side == "buy"]
+        sell_counts[key] = len(sells)
+
+        if key == "none":
+            assert len(sells) == 0
+            non_rebal_dca_dates = dca_dates
+        else:
+            allowed_sell_dates = rebal_dates_by_freq[key]
+            assert {tr.date for tr in sells} <= allowed_sell_dates
+            non_rebal_dca_dates = dca_dates - allowed_sell_dates
+
+        # Non-rebalance monthly DCA dates must still deploy cash via buy-only trades.
+        buy_dates = {tr.date for tr in buys}
+        sell_dates = {tr.date for tr in sells}
+        assert non_rebal_dca_dates <= buy_dates
+        assert non_rebal_dca_dates.isdisjoint(sell_dates)
+
+    assert sell_counts["monthly"] > sell_counts["quarterly"] > sell_counts["annual"] > 0
+    assert sell_counts["none"] == 0
+
+    finals = [by_id[k].metrics.final_value_vnd for k in ("monthly", "quarterly", "annual")]
+    turnovers = [by_id[k].metrics.annual_turnover for k in ("monthly", "quarterly", "annual")]
+    fees_and_tax = [
+        by_id[k].metrics.total_fees_and_tax_vnd for k in ("monthly", "quarterly", "annual")
+    ]
+    assert len({round(v, 4) for v in finals}) == 3
+    assert len({round(v, 8) for v in turnovers}) == 3
+    assert len({round(v, 4) for v in fees_and_tax}) == 3
+
+
+def test_fixed_dca_calendar_dynamic_allocation_reuses_targets_and_is_causal() -> None:
+    n_days = 520
+    dates = _trading_dates(date(2024, 1, 2), n_days)
+    t_idx = np.arange(n_days, dtype=np.float64)
+    # Rotating sinusoidal trends ensure momentum_top_k rankings flip across quarters/years.
+    prices = np.column_stack(
+        [
+            20_000.0 * np.exp(0.0008 * t_idx + 0.45 * np.sin(t_idx / 45.0)),
+            20_000.0 * np.exp(0.0006 * t_idx + 0.45 * np.cos(t_idx / 45.0)),
+            20_000.0 * np.exp(0.0004 * t_idx - 0.45 * np.sin(t_idx / 45.0)),
+            20_000.0 * np.exp(0.0002 * t_idx - 0.45 * np.cos(t_idx / 45.0)),
+        ]
+    )
+    bench = np.mean(prices, axis=1) / 20.0
+    settings = UserSettings(brokerage_fee_rate=Decimal("0.0015"), risk_free_rate=0.02)
+
+    specs = [
+        StrategySpec(
+            id="dca_mom_quarterly",
+            label="DCA Momentum Quarterly",
+            funding=ComponentSpec(id="fixed_dca", params={"frequency": "monthly"}),
+            allocation=ComponentSpec(
+                id="momentum_top_k",
+                params={"lookback_days": 60, "skip_days": 5, "top_k": 2},
+            ),
+            rebalance_trigger=RebalanceTriggerParams(mode="calendar", frequency="quarterly"),
+        ),
+        StrategySpec(
+            id="dca_mom_annual",
+            label="DCA Momentum Annual",
+            funding=ComponentSpec(id="fixed_dca", params={"frequency": "monthly"}),
+            allocation=ComponentSpec(
+                id="momentum_top_k",
+                params={"lookback_days": 60, "skip_days": 5, "top_k": 2},
+            ),
+            rebalance_trigger=RebalanceTriggerParams(mode="calendar", frequency="annual"),
+        ),
+    ]
+
+    res_orig = run_strategy_lab(
+        dates=dates,
+        symbols=("A", "B", "C", "D"),
+        prices=prices,
+        strategies=specs,
+        total_budget_vnd=240_000_000.0,
+        user_settings=settings,
+        benchmark_prices=bench,
+    )
+
+    # Non-calendar monthly DCA inflows must reuse the previous calendar targets (no signal chasing)
+    # and execute zero sells.
+    for series, freq in zip(res_orig.strategies, ("quarterly", "annual"), strict=True):
+        rebal_dates = {dates[i] for i in select_rebalance_indices(dates, frequency=freq)}
+        assert {tr.date for tr in series.trades if tr.side == "sell"} <= rebal_dates
+
+        last_rebal_weights: dict[str, float] | None = None
+        for snap in series.weight_snapshots:
+            if snap.date in rebal_dates:
+                last_rebal_weights = snap.weights
+            else:
+                assert last_rebal_weights is not None
+                assert snap.weights == pytest.approx(last_rebal_weights, abs=1e-12)
+
+    # Zero look-ahead bias check with future price/benchmark shock at cutoff.
+    cutoff = 300
+    prices_mut = prices.copy()
+    prices_mut[cutoff:, 0] *= 3.0
+    prices_mut[cutoff:, 3] *= 0.3
+    bench_mut = bench.copy()
+    bench_mut[cutoff:] *= 0.5
+
+    res_mut = run_strategy_lab(
+        dates=dates,
+        symbols=("A", "B", "C", "D"),
+        prices=prices_mut,
+        strategies=specs,
+        total_budget_vnd=240_000_000.0,
+        user_settings=settings,
+        benchmark_prices=bench_mut,
+    )
+
+    cutoff_date = dates[cutoff]
+    for s_orig, s_mut in zip(res_orig.strategies, res_mut.strategies, strict=True):
+        assert s_orig.total_value_vnd[:cutoff] == pytest.approx(
+            s_mut.total_value_vnd[:cutoff], rel=1e-12, abs=1e-9
+        )
+        assert [tr for tr in s_orig.trades if tr.date < cutoff_date] == [
+            tr for tr in s_mut.trades if tr.date < cutoff_date
+        ]
+        assert [sn for sn in s_orig.weight_snapshots if sn.date < cutoff_date] == [
+            sn for sn in s_mut.weight_snapshots if sn.date < cutoff_date
+        ]
+
+
+def test_contribute_underweight_dca_preserves_zero_sells_with_active_triggers() -> None:
+    n_days = 260
+    dates = _trading_dates(date(2024, 1, 2), n_days)
+    t_idx = np.arange(n_days, dtype=np.float64)
+    prices = np.column_stack(
+        [
+            20_000.0 * (1.004 ** t_idx),
+            np.full(n_days, 20_000.0, dtype=np.float64),
+        ]
+    )
+    settings = UserSettings(brokerage_fee_rate=Decimal("0.0015"), risk_free_rate=0.0)
+
+    specs = [
+        StrategySpec(
+            id="cu_calendar",
+            label="Contribute-Underweight + Monthly Calendar",
+            funding=ComponentSpec(id="contribute_underweight_dca", params={"frequency": "monthly"}),
+            allocation=ComponentSpec(id="equal_weight"),
+            rebalance_trigger=RebalanceTriggerParams(mode="calendar", frequency="monthly"),
+        ),
+        StrategySpec(
+            id="cu_band",
+            label="Contribute-Underweight + Threshold Band",
+            funding=ComponentSpec(id="contribute_underweight_dca", params={"frequency": "monthly"}),
+            allocation=ComponentSpec(id="equal_weight"),
+            rebalance_trigger=RebalanceTriggerParams(mode="threshold_band", drift_band=0.03),
+        ),
+    ]
+
+    result = run_strategy_lab(
+        dates=dates,
+        symbols=("GROW", "FLAT"),
+        prices=prices,
+        strategies=specs,
+        total_budget_vnd=120_000_000.0,
+        user_settings=settings,
+    )
+    for series in result.strategies:
+        assert series.trade_count > 0
+        assert all(tr.side == "buy" for tr in series.trades)
+        assert series.metrics.total_tax_vnd == pytest.approx(0.0, abs=1e-12)

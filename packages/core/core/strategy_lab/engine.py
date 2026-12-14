@@ -206,6 +206,7 @@ def _run_single_strategy(
     strategy_warnings: list[str] = []
     prev_risk_on_mask: tuple[bool, ...] | None = None
     last_effective_targets: Vector | None = None
+    last_targets_risk_on_mask: tuple[bool, ...] | None = None
 
     def _compute_filtered_targets(
         day_index: int, current_date: date, current_weights: Vector
@@ -243,6 +244,18 @@ def _run_single_strategy(
             strategy_warnings.append(overlay_warn)
         return filtered
 
+    def _refresh_targets(
+        day_index: int,
+        current_date: date,
+        current_weights: Vector,
+        mask: tuple[bool, ...],
+    ) -> Vector:
+        nonlocal last_effective_targets, last_targets_risk_on_mask
+        targets = _compute_filtered_targets(day_index, current_date, current_weights)
+        last_effective_targets = targets.copy()
+        last_targets_risk_on_mask = mask
+        return targets
+
     def _trade_resolver(
         day_index: int,
         current_date: date,
@@ -251,7 +264,7 @@ def _run_single_strategy(
         actual_cf: float,
         funding_contribute_only: bool,
     ) -> tuple[bool, Vector | None, bool]:
-        nonlocal prev_risk_on_mask, last_effective_targets
+        nonlocal prev_risk_on_mask
 
         prices_hist = prices[:day_index]
         bench_hist = benchmark_prices[:day_index] if benchmark_prices is not None else None
@@ -275,16 +288,23 @@ def _run_single_strategy(
         has_inflow = actual_cf > _CASH_EPS
         is_calendar = rebalance_trigger.is_calendar_day(day_index)
 
+        # Precedence:
+        # 1. Trend-filter regime flip (always allowed to sell/re-enter).
+        # 2. Scheduled calendar rebalance (respects funding_contribute_only, e.g.
+        #    contribute_underweight_dca never sells to rebalance).
+        # 3. Threshold-band drift breach (respects funding_contribute_only; skipped
+        #    on non-inflow days when active selling is disabled).
+        # 4. Non-rebalance funding inflow (always contribute_only=True across all
+        #    trigger modes so inflows deploy without active selling).
+
         # Case 1: Trend-filter regime flip (always allowed to sell/re-enter).
         if regime_flipped:
-            targets = _compute_filtered_targets(day_index, current_date, current_weights)
-            last_effective_targets = targets.copy()
+            targets = _refresh_targets(day_index, current_date, current_weights, mask)
             return True, targets, False
 
         # Case 2: Scheduled calendar rebalance day (or calendar day with inflow).
         if is_calendar and (deployed_value > _CASH_EPS or has_inflow):
-            targets = _compute_filtered_targets(day_index, current_date, current_weights)
-            last_effective_targets = targets.copy()
+            targets = _refresh_targets(day_index, current_date, current_weights, mask)
             return True, targets, funding_contribute_only
 
         # Case 3: Threshold-band drift check on existing deployed portfolio.
@@ -292,6 +312,7 @@ def _run_single_strategy(
             rebalance_trigger.mode == "threshold_band"
             and deployed_value > _CASH_EPS
             and last_effective_targets is not None
+            and (not funding_contribute_only or has_inflow)
         ):
             breached, _ = rebalance_trigger.evaluate_threshold_band(
                 symbols=symbols,
@@ -300,26 +321,31 @@ def _run_single_strategy(
                 total_value=deployed_value,
             )
             if breached:
-                fresh_targets = _compute_filtered_targets(day_index, current_date, current_weights)
+                fresh_targets = _refresh_targets(day_index, current_date, current_weights, mask)
                 _, effective_targets = rebalance_trigger.evaluate_threshold_band(
                     symbols=symbols,
                     current_weights=current_weights,
                     target_weights=fresh_targets,
                     total_value=deployed_value,
                 )
-                last_effective_targets = fresh_targets.copy()
                 return True, effective_targets, funding_contribute_only
 
-        # Case 4: Funding inflow day (no calendar/band rebalance triggered).
+        # Case 4: Funding inflow day (no regime flip, calendar rebalance, or band breach).
+        # Inflows always deploy without active selling (contribute_only=True) across
+        # all trigger modes ("none", "calendar", "threshold_band"). Under scheduled or
+        # band triggers, reuse last_effective_targets once initialized (and aligned
+        # with the active trend-filter mask) so non-rebalance inflows do not chase new
+        # dynamic signals or silently reset the threshold_band drift reference.
         if has_inflow:
-            targets = _compute_filtered_targets(day_index, current_date, current_weights)
-            last_effective_targets = targets.copy()
-            # Under mode="none" or non-breach "threshold_band", inflows deploy without selling.
-            inflow_contrib_only = funding_contribute_only or rebalance_trigger.mode in (
-                "none",
-                "threshold_band",
-            )
-            return True, targets, inflow_contrib_only
+            if (
+                last_effective_targets is not None
+                and rebalance_trigger.mode in ("calendar", "threshold_band")
+                and (not trend_overlay.enabled or mask == last_targets_risk_on_mask)
+            ):
+                targets = last_effective_targets
+            else:
+                targets = _refresh_targets(day_index, current_date, current_weights, mask)
+            return True, targets, True
 
         return False, None, funding_contribute_only
 
