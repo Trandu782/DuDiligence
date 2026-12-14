@@ -4144,6 +4144,21 @@ export interface components {
             reserve_cash_vnd: number[];
             /** Residual Cash Vnd */
             residual_cash_vnd: number[];
+            /**
+             * Rebalance Sell Days
+             * @default 0
+             */
+            rebalance_sell_days?: number;
+            /**
+             * Scheduled Rebalance Days
+             * @default 0
+             */
+            scheduled_rebalance_days?: number;
+            /**
+             * Sell Count
+             * @default 0
+             */
+            sell_count?: number;
             /** Total Value Vnd */
             total_value_vnd: number[];
             /**

@@ -163,6 +163,61 @@ def _filter_causal_fundamentals(
     }
 
 
+def _build_rebalance_diagnostic_note(
+    *,
+    spec: StrategySpec,
+    dates: tuple[date, ...],
+    lot_mode: LotMode,
+    contribute_only: bool,
+    sell_count: int,
+    scheduled_rebalance_days: int,
+) -> str | None:
+    """Return a plain-English note explaining zero-sell or short-window rebalance outcomes."""
+    mode = spec.rebalance_trigger.mode
+    if contribute_only and mode != "none":
+        return (
+            f"Contribute-to-Underweight DCA never sells existing shares, so the {mode} rebalance "
+            "trigger does not execute active sells."
+        )
+
+    if mode == "calendar" and scheduled_rebalance_days == 0:
+        return (
+            f"No post-inception {spec.rebalance_trigger.frequency} rebalance occurred in this "
+            f"window ({dates[0].isoformat()} to {dates[-1].isoformat()}), so results match "
+            "buy-only deployment."
+        )
+
+    if mode in ("calendar", "threshold_band") and sell_count == 0:
+        detail = (
+            f"calendar {spec.rebalance_trigger.frequency}"
+            if mode == "calendar"
+            else f"threshold band +/-{round(spec.rebalance_trigger.drift_band * 100.0, 2):g}%"
+        )
+        if spec.funding.id != "lump_sum" and lot_mode == "board_lot_100":
+            return (
+                f"Rebalance ({detail}) executed 0 active sells: new DCA cash deposits and "
+                "100-share board-lot rounding absorbed all weight drift, so changing rebalance "
+                "frequency produces the same result as buy-only investing."
+            )
+        if spec.funding.id != "lump_sum" and lot_mode == "fractional":
+            return (
+                f"Rebalance ({detail}) executed 0 active sells: new DCA cash deposits were large "
+                "enough to bring underweight holdings back to target without selling existing "
+                "shares, so results match buy-only investing."
+            )
+        if spec.funding.id == "lump_sum" and lot_mode == "board_lot_100":
+            return (
+                f"Rebalance ({detail}) executed 0 active sells: weight drift never exceeded 1 full "
+                "100-share board lot, so no shares were sold."
+            )
+        return (
+            f"Rebalance ({detail}) executed 0 active sells during this period, so results match "
+            "buy-only investing."
+        )
+
+    return None
+
+
 def _run_single_strategy(
     *,
     spec: StrategySpec,
@@ -370,29 +425,28 @@ def _run_single_strategy(
         trade_resolver=_trade_resolver,
         check_time_budget=check_time_budget,
     )
+    scheduled_rebalance_days = (
+        sum(1 for i in range(1, len(dates)) if rebalance_trigger.is_calendar_day(i))
+        if rebalance_trigger.mode == "calendar"
+        else 0
+    )
+    rebal_note = _build_rebalance_diagnostic_note(
+        spec=spec,
+        dates=dates,
+        lot_mode=lot_mode,
+        contribute_only=funding_schedule.contribute_only,
+        sell_count=series.sell_count,
+        scheduled_rebalance_days=scheduled_rebalance_days,
+    )
+    if rebal_note is not None:
+        strategy_warnings.append(rebal_note)
+
     deduped = _dedupe_warnings(strategy_warnings)
-    if deduped:
-        return StrategySeries(
-            id=series.id,
-            label=series.label,
-            dates=series.dates,
-            total_value_vnd=series.total_value_vnd,
-            invested_equity_vnd=series.invested_equity_vnd,
-            cash_vnd=series.cash_vnd,
-            cumulative_contributed_vnd=series.cumulative_contributed_vnd,
-            twr_growth_100=series.twr_growth_100,
-            drawdown=series.drawdown,
-            metrics=series.metrics,
-            residual_cash_vnd=series.residual_cash_vnd,
-            reserve_cash_vnd=series.reserve_cash_vnd,
-            weight_snapshots=series.weight_snapshots,
-            average_weights=series.average_weights,
-            trade_count=series.trade_count,
-            cash_flows=series.cash_flows,
-            trades=series.trades,
-            warnings=deduped,
-        )
-    return series
+    return replace(
+        series,
+        scheduled_rebalance_days=scheduled_rebalance_days,
+        warnings=deduped,
+    )
 
 
 def _simulate_benchmark_baselines(

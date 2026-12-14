@@ -260,6 +260,9 @@ def _map_series(s: StrategySeries) -> StrategyLabSeriesResponse:
         ],
         average_weights=dict(s.average_weights),
         trade_count=s.trade_count,
+        sell_count=s.sell_count,
+        rebalance_sell_days=s.rebalance_sell_days,
+        scheduled_rebalance_days=s.scheduled_rebalance_days,
         warnings=list(s.warnings),
     )
 

@@ -591,3 +591,89 @@ def test_contribute_underweight_dca_preserves_zero_sells_with_active_triggers() 
         assert series.trade_count > 0
         assert all(tr.side == "buy" for tr in series.trades)
         assert series.metrics.total_tax_vnd == pytest.approx(0.0, abs=1e-12)
+
+
+def test_short_window_zero_sell_and_contribute_only_diagnostics() -> None:
+    # 6-month window (~130 trading days) with mild drift so DCA inflows + 100-share
+    # board lots absorb all drift and execute 0 active sells.
+    n_days = 130
+    dates = _trading_dates(date(2024, 1, 2), n_days)
+    t_idx = np.arange(n_days, dtype=np.float64)
+    prices = np.column_stack(
+        [
+            25_000.0 * (1.0005 ** t_idx),
+            25_000.0 * (1.0002 ** t_idx),
+            25_000.0 * (1.0000 ** t_idx),
+        ]
+    )
+    settings = UserSettings(brokerage_fee_rate=Decimal("0.0015"), risk_free_rate=0.0)
+
+    specs = [
+        StrategySpec(
+            id="dca_monthly",
+            label="DCA Monthly Rebal",
+            funding=ComponentSpec(id="fixed_dca", params={"frequency": "monthly"}),
+            allocation=ComponentSpec(id="equal_weight"),
+            rebalance_trigger=RebalanceTriggerParams(mode="calendar", frequency="monthly"),
+        ),
+        StrategySpec(
+            id="dca_quarterly",
+            label="DCA Quarterly Rebal",
+            funding=ComponentSpec(id="fixed_dca", params={"frequency": "monthly"}),
+            allocation=ComponentSpec(id="equal_weight"),
+            rebalance_trigger=RebalanceTriggerParams(mode="calendar", frequency="quarterly"),
+        ),
+        StrategySpec(
+            id="dca_annual",
+            label="DCA Annual Rebal",
+            funding=ComponentSpec(id="fixed_dca", params={"frequency": "monthly"}),
+            allocation=ComponentSpec(id="equal_weight"),
+            rebalance_trigger=RebalanceTriggerParams(mode="calendar", frequency="annual"),
+        ),
+        StrategySpec(
+            id="cu_monthly",
+            label="Contribute Underweight + Monthly",
+            funding=ComponentSpec(id="contribute_underweight_dca", params={"frequency": "monthly"}),
+            allocation=ComponentSpec(id="equal_weight"),
+            rebalance_trigger=RebalanceTriggerParams(mode="calendar", frequency="monthly"),
+        ),
+    ]
+
+    result = run_strategy_lab(
+        dates=dates,
+        symbols=("FPT", "VNM", "HPG"),
+        prices=prices,
+        strategies=specs,
+        total_budget_vnd=100_000_000.0,
+        user_settings=settings,
+        lot_mode="board_lot_100",
+    )
+    by_id = {s.id: s for s in result.strategies}
+
+    # Annual over 6 months has 0 post-inception rebalance dates -> short-window explanation.
+    annual = by_id["dca_annual"]
+    assert annual.scheduled_rebalance_days == 0
+    assert annual.sell_count == 0
+    assert annual.rebalance_sell_days == 0
+    assert any("No post-inception annual rebalance occurred" in w for w in annual.warnings)
+
+    # Monthly & quarterly have post-inception rebalance dates, 0 active sells, and
+    # emit the DCA inflow + board-lot absorption explanation.
+    for key in ("dca_monthly", "dca_quarterly"):
+        series = by_id[key]
+        assert series.scheduled_rebalance_days > 0
+        assert series.sell_count == 0
+        assert series.rebalance_sell_days == 0
+        assert any(
+            "executed 0 active sells" in w and "board-lot rounding absorbed" in w
+            for w in series.warnings
+        )
+
+    # Contribute-to-Underweight DCA with active calendar trigger emits buy-only explanation.
+    cu = by_id["cu_monthly"]
+    assert cu.sell_count == 0
+    assert cu.rebalance_sell_days == 0
+    assert any(
+        "Contribute-to-Underweight DCA never sells existing shares" in w
+        for w in cu.warnings
+    )

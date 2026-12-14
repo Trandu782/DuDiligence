@@ -145,6 +145,9 @@ class StrategyLabSeriesResponse(BaseModel):
     weight_snapshots: list[WeightSnapshotResponse] = Field(default_factory=list)
     average_weights: dict[str, float] = Field(default_factory=dict)
     trade_count: int = 0
+    sell_count: int = 0
+    rebalance_sell_days: int = 0
+    scheduled_rebalance_days: int = 0
     warnings: list[str] = Field(default_factory=list)
 
 

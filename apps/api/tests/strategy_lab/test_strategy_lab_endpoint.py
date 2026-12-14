@@ -183,6 +183,67 @@ def test_run_parity_and_board_lot_100(
     for strat in body["strategies"]:
         assert strat["metrics"]["total_budget_vnd"] == pytest.approx(100_000_000.0)
         assert 99_000_000.0 <= strat["total_value_vnd"][0] <= 100_000_000.0
+        assert "sell_count" in strat
+        assert "rebalance_sell_days" in strat
+        assert "scheduled_rebalance_days" in strat
+        assert "warnings" in strat
+
+
+def test_run_returns_rebalance_counts_and_per_strategy_warnings(
+    client_and_service: tuple[TestClient, _FakeDataService],
+) -> None:
+    client, _ = client_and_service
+    payload = {
+        "symbols": ["VNM", "FPT"],
+        "start": "2024-01-02",
+        "end": "2024-06-28",
+        "total_budget_vnd": 100_000_000.0,
+        "lot_mode": "board_lot_100",
+        "strategies": [
+            {
+                "id": "dca_monthly",
+                "label": "DCA Monthly Rebal",
+                "funding": {"id": "fixed_dca", "params": {"frequency": "monthly"}},
+                "allocation": {"id": "equal_weight", "params": {}},
+                "rebalance_trigger": {"mode": "calendar", "frequency": "monthly"},
+            },
+            {
+                "id": "dca_annual",
+                "label": "DCA Annual Rebal",
+                "funding": {"id": "fixed_dca", "params": {"frequency": "monthly"}},
+                "allocation": {"id": "equal_weight", "params": {}},
+                "rebalance_trigger": {"mode": "calendar", "frequency": "annual"},
+            },
+            {
+                "id": "cu_monthly",
+                "label": "Contribute Underweight",
+                "funding": {"id": "contribute_underweight_dca", "params": {"frequency": "monthly"}},
+                "allocation": {"id": "equal_weight", "params": {}},
+                "rebalance_trigger": {"mode": "calendar", "frequency": "monthly"},
+            },
+        ],
+    }
+    resp = client.post("/api/v1/strategy-lab/run", json=payload)
+    assert resp.status_code == 200
+    by_id = {s["id"]: s for s in resp.json()["strategies"]}
+
+    assert by_id["dca_monthly"]["scheduled_rebalance_days"] > 0
+    assert by_id["dca_monthly"]["sell_count"] == 0
+    assert by_id["dca_monthly"]["rebalance_sell_days"] == 0
+    assert any("executed 0 active sells" in w for w in by_id["dca_monthly"]["warnings"])
+
+    assert by_id["dca_annual"]["scheduled_rebalance_days"] == 0
+    assert by_id["dca_annual"]["sell_count"] == 0
+    assert any(
+        "No post-inception annual rebalance occurred" in w
+        for w in by_id["dca_annual"]["warnings"]
+    )
+
+    assert by_id["cu_monthly"]["sell_count"] == 0
+    assert any(
+        "Contribute-to-Underweight DCA never sells" in w
+        for w in by_id["cu_monthly"]["warnings"]
+    )
 
 
 def test_run_422_errors(

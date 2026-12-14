@@ -28,6 +28,7 @@ import {
   getAllocationDescription,
   getFundingDescription,
 } from "@/lib/strategy-lab/glossary";
+import { getRebalanceTriggerHints } from "@/lib/strategy-lab/helpers";
 import { STRATEGY_LAB_PRESETS } from "@/lib/strategy-lab/presets";
 
 export type DatePreset = "1Y" | "2Y" | "3Y" | "5Y" | "custom";
@@ -614,6 +615,13 @@ export function StrategyLabControls({
               : STRATEGY_LAB_TREND_FILTER_DESCRIPTIONS.disabled;
             const rebalanceDescription =
               STRATEGY_LAB_REBALANCE_DESCRIPTIONS[rebal.mode ?? "none"];
+            const rebalanceHints = getRebalanceTriggerHints({
+              fundingId,
+              rebalMode: rebal.mode ?? "none",
+              rebalFrequency: rebal.frequency,
+              start,
+              end,
+            });
 
             return (
               <div
@@ -919,6 +927,11 @@ export function StrategyLabControls({
                     <p className="pt-1 text-[11px] leading-snug text-fg-muted">
                       {rebalanceDescription}
                     </p>
+                    {rebalanceHints.map((hint) => (
+                      <p key={hint} className="text-[11px] leading-snug text-warn">
+                        {hint}
+                      </p>
+                    ))}
                   </div>
                 </div>
               </div>

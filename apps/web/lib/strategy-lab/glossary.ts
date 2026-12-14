@@ -172,6 +172,12 @@ export const STRATEGY_LAB_METRIC_COLUMNS: readonly StrategyLabMetricColumn[] = [
   },
 ] as const;
 
+export const STRATEGY_LAB_SELL_COUNT_COLUMN = {
+  label: "Sells",
+  sublabel: "Active Orders",
+  tip: "Number of active sell orders executed to rebalance or rotate holdings. 0 sells means new DCA inflows and/or 100-share lot rounding absorbed all weight drift (saving 0.1% VN sell tax), so different rebalance frequencies can yield identical results.",
+} as const;
+
 export const STRATEGY_LAB_DISCLAIMERS = {
   survivorship:
     "Survivorship bias: Universe constituents and history filters use the current snapshot; delisted or dropped tickers may be excluded, potentially overstating historical returns.",
@@ -273,7 +279,7 @@ export const STRATEGY_LAB_REBALANCE_AXIS_TIP =
 export const STRATEGY_LAB_REBALANCE_DESCRIPTIONS = {
   none: "Never actively sells existing holdings to rebalance; new DCA inflows still deploy to underweight stocks.",
   calendar:
-    "Actively rebalances back to target weights on a fixed schedule (Monthly, Quarterly, or Annual); non-rebalance inflows deploy without selling.",
+    "Actively rebalances back to target weights on a fixed schedule (Monthly, Quarterly, or Annual). On DCA days, new inflows absorb drift before any shares are sold; non-rebalance inflows deploy without selling.",
   threshold_band:
     "Actively rebalances only when any stock drifts beyond ±drift_band (e.g. 0.05 = ±5 percentage points) from its target weight.",
 } as const satisfies Record<string, string>;

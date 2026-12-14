@@ -15,6 +15,7 @@ import {
   STRATEGY_LAB_REBALANCE_AXIS_TIP,
   STRATEGY_LAB_REBALANCE_DESCRIPTIONS,
   STRATEGY_LAB_SECTION_DESCRIPTIONS,
+  STRATEGY_LAB_SELL_COUNT_COLUMN,
   STRATEGY_LAB_SETUP_DESCRIPTIONS,
   STRATEGY_LAB_TREND_FILTER_DESCRIPTIONS,
   getAllocationDescription,
@@ -22,7 +23,9 @@ import {
 } from "./glossary.ts";
 import {
   buildStrategyLabTakeaway,
+  collectStrategyDiagnostics,
   formatVndCompact,
+  getRebalanceTriggerHints,
   validateStrategyLegs,
 } from "./helpers.ts";
 import { STRATEGY_LAB_PRESETS } from "./presets.ts";
@@ -257,4 +260,83 @@ test("getFundingDescription and getAllocationDescription prefer local glossary a
     "New API allocation description",
   );
   assert.equal(getAllocationDescription("unknown_alloc", undefined), "");
+});
+
+test("collectStrategyDiagnostics gathers per-strategy notes and detects identical zero-sell legs", () => {
+  const s1: StrategyLabSeriesResponse = {
+    ...makeSeries("dca_m", "DCA Monthly", 112_000_000, 0.12),
+    sell_count: 0,
+    rebalance_sell_days: 0,
+    scheduled_rebalance_days: 5,
+    warnings: ["Rebalance (calendar monthly) executed 0 active sells: new DCA cash deposits absorbed drift."],
+  };
+  const s2: StrategyLabSeriesResponse = {
+    ...makeSeries("dca_q", "DCA Quarterly", 112_000_000, 0.12),
+    sell_count: 0,
+    rebalance_sell_days: 0,
+    scheduled_rebalance_days: 1,
+    warnings: ["Rebalance (calendar quarterly) executed 0 active sells: new DCA cash deposits absorbed drift."],
+  };
+  const s3: StrategyLabSeriesResponse = {
+    ...makeSeries("ls", "Lump Sum", 120_000_000, 0.2),
+    sell_count: 4,
+    warnings: ["  "],
+  };
+
+  const diag = collectStrategyDiagnostics([s1, s2, s3]);
+  assert.equal(diag.strategyNotes.length, 2);
+  assert.equal(diag.strategyNotes[0]?.label, "DCA Monthly");
+  assert.equal(diag.strategyNotes[1]?.label, "DCA Quarterly");
+  assert.ok(diag.zeroSellIdenticalNote !== null);
+  assert.match(diag.zeroSellIdenticalNote, /DCA Monthly and DCA Quarterly/);
+  assert.match(diag.zeroSellIdenticalNote, /0 active sells/);
+});
+
+test("getRebalanceTriggerHints flags short date windows and contribute_underweight_dca", () => {
+  assert.deepEqual(
+    getRebalanceTriggerHints({
+      fundingId: "fixed_dca",
+      rebalMode: "calendar",
+      rebalFrequency: "annual",
+      start: "2024-01-02",
+      end: "2024-06-28",
+    }),
+    ["Date range is shorter than 1 rebalance period — no post-inception rebalance will trigger."],
+  );
+
+  assert.deepEqual(
+    getRebalanceTriggerHints({
+      fundingId: "fixed_dca",
+      rebalMode: "calendar",
+      rebalFrequency: "quarterly",
+      start: "2024-01-02",
+      end: "2024-02-28",
+    }),
+    ["Date range is shorter than 1 rebalance period — no post-inception rebalance will trigger."],
+  );
+
+  assert.deepEqual(
+    getRebalanceTriggerHints({
+      fundingId: "fixed_dca",
+      rebalMode: "calendar",
+      rebalFrequency: "annual",
+      start: "2023-01-02",
+      end: "2024-06-28",
+    }),
+    [],
+  );
+
+  assert.deepEqual(
+    getRebalanceTriggerHints({
+      fundingId: "contribute_underweight_dca",
+      rebalMode: "calendar",
+      rebalFrequency: "monthly",
+      start: "2023-01-02",
+      end: "2024-06-28",
+    }),
+    ["Contribute-to-Underweight DCA never sells; active rebalance triggers will not trigger sells."],
+  );
+
+  assert.match(STRATEGY_LAB_SELL_COUNT_COLUMN.tip, /0\.1% VN sell tax/);
+  assert.match(STRATEGY_LAB_REBALANCE_DESCRIPTIONS.calendar, /inflows absorb drift/);
 });

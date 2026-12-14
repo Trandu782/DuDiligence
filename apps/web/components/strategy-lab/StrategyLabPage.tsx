@@ -17,6 +17,7 @@ import {
 import { STRATEGY_LAB_SECTION_DESCRIPTIONS } from "@/lib/strategy-lab/glossary";
 import {
   buildStrategyLabTakeaway,
+  collectStrategyDiagnostics,
   formatVndCompact,
   validateStrategyLegs,
 } from "@/lib/strategy-lab/helpers";
@@ -209,6 +210,11 @@ export function StrategyLabPage() {
     return { lead, bestXirr, lowestDd, lowestCost };
   }, [result]);
 
+  const diagnostics = useMemo(() => {
+    if (!result) return null;
+    return collectStrategyDiagnostics(result.strategies);
+  }, [result]);
+
   return (
     <div className="space-y-6">
       <StrategyLabControls
@@ -293,6 +299,28 @@ export function StrategyLabPage() {
               )}
             </div>
           </div>
+
+          {diagnostics &&
+            (diagnostics.zeroSellIdenticalNote || diagnostics.strategyNotes.length > 0) && (
+              <div
+                role="note"
+                className="space-y-1.5 rounded-lg border border-hairline bg-surface px-4 py-3 text-xs leading-relaxed text-fg-secondary"
+              >
+                <p className="font-medium text-fg">Strategy Execution & Rebalance Notes</p>
+                {diagnostics.zeroSellIdenticalNote && (
+                  <p className="text-fg">{diagnostics.zeroSellIdenticalNote}</p>
+                )}
+                {diagnostics.strategyNotes.length > 0 && (
+                  <ul className="list-disc space-y-1 pl-4">
+                    {diagnostics.strategyNotes.map((note, idx) => (
+                      <li key={`${note.id}-${idx}`}>
+                        <strong className="text-fg">{note.label}:</strong> {note.message}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
 
           <StrategyLabEquityChart result={result} />
           <StrategyLabCashFlowChart result={result} />

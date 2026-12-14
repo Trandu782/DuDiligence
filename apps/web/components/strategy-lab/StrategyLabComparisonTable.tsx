@@ -19,6 +19,7 @@ import {
   STRATEGY_LAB_DISCLAIMERS,
   STRATEGY_LAB_METRIC_COLUMNS,
   STRATEGY_LAB_SECTION_DESCRIPTIONS,
+  STRATEGY_LAB_SELL_COUNT_COLUMN,
   type StrategyLabMetricColumn,
   type StrategyLabMetricKey,
 } from "@/lib/strategy-lab/glossary";
@@ -45,11 +46,13 @@ function formatMetric(value: number | null | undefined, col: StrategyLabMetricCo
   }
 }
 
+type SortKey = StrategyLabMetricKey | "sell_count";
+
 export function StrategyLabComparisonTable({ result }: { result: StrategyLabRunResponse }) {
-  const [sortKey, setSortKey] = useState<StrategyLabMetricKey>("final_value_vnd");
+  const [sortKey, setSortKey] = useState<SortKey>("final_value_vnd");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
-  function handleSort(key: StrategyLabMetricKey) {
+  function handleSort(key: SortKey) {
     if (sortKey === key) {
       setSortDir((prev) => (prev === "desc" ? "asc" : "desc"));
     } else {
@@ -64,8 +67,10 @@ export function StrategyLabComparisonTable({ result }: { result: StrategyLabRunR
       ...result.baselines.map((series) => ({ series, isBaseline: true })),
     ];
     return combined.sort((a, b) => {
-      const av = a.series.metrics[sortKey];
-      const bv = b.series.metrics[sortKey];
+      const av =
+        sortKey === "sell_count" ? (a.series.sell_count ?? 0) : a.series.metrics[sortKey];
+      const bv =
+        sortKey === "sell_count" ? (b.series.sell_count ?? 0) : b.series.metrics[sortKey];
       if (av === null || av === undefined) return 1;
       if (bv === null || bv === undefined) return -1;
       return sortDir === "desc" ? bv - av : av - bv;
@@ -122,6 +127,30 @@ export function StrategyLabComparisonTable({ result }: { result: StrategyLabRunR
                     </th>
                   );
                 })}
+                <th className={`${tableHeaderCellClass} text-right`}>
+                  <span className="inline-flex items-center justify-end gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => handleSort("sell_count")}
+                      className={`text-right transition-colors hover:text-fg ${
+                        sortKey === "sell_count" ? "font-semibold text-fg" : ""
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        {STRATEGY_LAB_SELL_COUNT_COLUMN.label}
+                        {sortKey === "sell_count" && (
+                          <span aria-hidden="true" className="text-[10px]">
+                            {sortDir === "desc" ? "▼" : "▲"}
+                          </span>
+                        )}
+                      </span>
+                      <span className="block text-[10px] font-normal text-fg-muted">
+                        {STRATEGY_LAB_SELL_COUNT_COLUMN.sublabel}
+                      </span>
+                    </button>
+                    <InfoTip text={STRATEGY_LAB_SELL_COUNT_COLUMN.tip} />
+                  </span>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-hairline">
@@ -159,6 +188,12 @@ export function StrategyLabComparisonTable({ result }: { result: StrategyLabRunR
                         </td>
                       );
                     })}
+                    <td
+                      className={`${tableBodyCellClass} text-right font-mono tabular-nums text-fg`}
+                      title={`${series.trade_count ?? 0} total trades (${series.sell_count ?? 0} sells)`}
+                    >
+                      {series.sell_count ?? 0}
+                    </td>
                   </tr>
                 );
               })}

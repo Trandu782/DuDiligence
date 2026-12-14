@@ -913,6 +913,9 @@ def simulate_cash_flow_strategy(
 
     total_fees_and_tax = ledger.total_fees_and_tax_vnd
     cost_drag_pct = total_fees_and_tax / budget if budget > _CASH_EPS else 0.0
+    sell_trades = [tr for tr in ledger.trades if tr.side == "sell"]
+    sell_count = len(sell_trades)
+    rebalance_sell_days = len({tr.date for tr in sell_trades})
 
     metrics = StrategyLabMetrics(
         total_budget_vnd=budget,
@@ -950,6 +953,8 @@ def simulate_cash_flow_strategy(
         weight_snapshots=tuple(weight_snapshots),
         average_weights=_compute_average_weights(clean_symbols, weight_snapshots),
         trade_count=len(ledger.trades),
+        sell_count=sell_count,
+        rebalance_sell_days=rebalance_sell_days,
         cash_flows=tuple(ledger.cash_flows),
         trades=tuple(ledger.trades),
         warnings=tuple(warnings),

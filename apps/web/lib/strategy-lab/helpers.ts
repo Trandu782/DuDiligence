@@ -93,3 +93,113 @@ export function buildStrategyLabTakeaway(
 
   return `${top.label} led at ${topFinal} (${topNetPct}% net), finishing ${diffAbs} ${diffSign} ${benchmark.label}.`;
 }
+
+export interface StrategyDiagnosticNote {
+  id: string;
+  label: string;
+  message: string;
+}
+
+export interface StrategyDiagnosticsSummary {
+  strategyNotes: StrategyDiagnosticNote[];
+  zeroSellIdenticalNote: string | null;
+}
+
+function formatLabelList(labels: readonly string[]): string {
+  if (labels.length <= 1) return labels[0] ?? "";
+  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
+  return `${labels.slice(0, -1).join(", ")}, and ${labels[labels.length - 1]}`;
+}
+
+/**
+ * Collect per-strategy diagnostic notes and detect identical zero-sell outcomes.
+ */
+export function collectStrategyDiagnostics(
+  strategies: readonly StrategyLabSeriesResponse[],
+): StrategyDiagnosticsSummary {
+  const strategyNotes: StrategyDiagnosticNote[] = [];
+  for (const s of strategies) {
+    for (const raw of s.warnings ?? []) {
+      const message = raw.trim();
+      if (message) {
+        strategyNotes.push({ id: s.id, label: s.label, message });
+      }
+    }
+  }
+
+  const zeroSellStrategies = strategies.filter((s) => (s.sell_count ?? 0) === 0);
+  const matchingLabels: string[] = [];
+  if (zeroSellStrategies.length >= 2) {
+    for (const s of zeroSellStrategies) {
+      const hasMatch = zeroSellStrategies.some(
+        (other) =>
+          other !== s &&
+          Math.abs(other.metrics.final_value_vnd - s.metrics.final_value_vnd) < 1 &&
+          Math.abs(other.metrics.total_fees_and_tax_vnd - s.metrics.total_fees_and_tax_vnd) < 1,
+      );
+      if (hasMatch) {
+        matchingLabels.push(s.label);
+      }
+    }
+  }
+
+  const zeroSellIdenticalNote =
+    matchingLabels.length >= 2
+      ? `${formatLabelList(matchingLabels)} produced identical final wealth and total costs because 0 active sells executed—new DCA inflows and/or 100-share lot rounding absorbed drift without triggering sells.`
+      : null;
+
+  return { strategyNotes, zeroSellIdenticalNote };
+}
+
+export interface RebalanceTriggerHintInput {
+  fundingId: string;
+  rebalMode: string;
+  rebalFrequency?: string;
+  start: string;
+  end: string;
+}
+
+function parseIsoYearMonth(iso: string): { year: number; month: number } | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (!Number.isFinite(year) || !Number.isFinite(month) || month < 1 || month > 12) {
+    return null;
+  }
+  return { year, month };
+}
+
+/**
+ * Return proactive inline helper notes for Rebalance Trigger edge cases.
+ */
+export function getRebalanceTriggerHints({
+  fundingId,
+  rebalMode,
+  rebalFrequency,
+  start,
+  end,
+}: RebalanceTriggerHintInput): string[] {
+  const hints: string[] = [];
+  if (rebalMode === "calendar" && start && end && start < end) {
+    const startYm = parseIsoYearMonth(start);
+    const endYm = parseIsoYearMonth(end);
+    if (startYm && endYm) {
+      const monthDiff = (endYm.year - startYm.year) * 12 + (endYm.month - startYm.month);
+      if (
+        (rebalFrequency === "annual" && monthDiff < 12) ||
+        (rebalFrequency === "quarterly" && monthDiff < 3)
+      ) {
+        hints.push(
+          "Date range is shorter than 1 rebalance period — no post-inception rebalance will trigger.",
+        );
+      }
+    }
+  }
+  if (fundingId === "contribute_underweight_dca" && rebalMode !== "none") {
+    hints.push(
+      "Contribute-to-Underweight DCA never sells; active rebalance triggers will not trigger sells.",
+    );
+  }
+  return hints;
+}

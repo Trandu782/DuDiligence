@@ -134,6 +134,9 @@ class StrategySeries:
     weight_snapshots: tuple[WeightSnapshot, ...] = ()
     average_weights: Mapping[str, float] = field(default_factory=dict)
     trade_count: int = 0
+    sell_count: int = 0
+    rebalance_sell_days: int = 0
+    scheduled_rebalance_days: int = 0
     cash_flows: tuple[CashFlowEvent, ...] = ()
     trades: tuple[TradeEvent, ...] = ()
     warnings: tuple[str, ...] = ()
