@@ -376,114 +376,6 @@
         "title": "AvailablePeriod",
         "type": "object"
       },
-      "BackfillRequest": {
-        "description": "Symbols to backfill on demand (the Universe page's Refresh data action).",
-        "properties": {
-          "history_days": {
-            "anyOf": [
-              {
-                "maximum": 3650.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "History depth to fetch when a symbol has no stored bars.",
-            "title": "History Days"
-          },
-          "symbols": {
-            "description": "Ticker codes to sync.",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 25,
-            "title": "Symbols",
-            "type": "array"
-          }
-        },
-        "title": "BackfillRequest",
-        "type": "object"
-      },
-      "BackfillResponse": {
-        "description": "Per-symbol outcome of an on-demand backfill.",
-        "properties": {
-          "requested": {
-            "title": "Requested",
-            "type": "integer"
-          },
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/BackfillSymbolResult"
-            },
-            "title": "Results",
-            "type": "array"
-          },
-          "synced": {
-            "title": "Synced",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "requested",
-          "synced",
-          "results"
-        ],
-        "title": "BackfillResponse",
-        "type": "object"
-      },
-      "BackfillSymbolResult": {
-        "description": "Outcome of syncing one symbol.",
-        "properties": {
-          "message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Message"
-          },
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "provider": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Provider"
-          },
-          "rows": {
-            "default": 0,
-            "title": "Rows",
-            "type": "integer"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          },
-          "symbol": {
-            "title": "Symbol",
-            "type": "string"
-          }
-        },
-        "required": [
-          "symbol",
-          "ok",
-          "status"
-        ],
-        "title": "BackfillSymbolResult",
-        "type": "object"
-      },
       "BacktestDefaults": {
         "description": "Conservative defaults preselected by the UI.",
         "properties": {
@@ -1876,6 +1768,22 @@
         "title": "DroppedTickerResponse",
         "type": "object"
       },
+      "ExchangeAnalyticsBlock": {
+        "description": "Per-exchange intraday breadth, liquidity, and foreign flow rollup.",
+        "properties": {
+          "breadth": {
+            "$ref": "#/components/schemas/BreadthBlock"
+          },
+          "foreign_flow": {
+            "$ref": "#/components/schemas/ForeignFlowBlock"
+          },
+          "liquidity": {
+            "$ref": "#/components/schemas/LiquidityBlock"
+          }
+        },
+        "title": "ExchangeAnalyticsBlock",
+        "type": "object"
+      },
       "FilterOption": {
         "description": "Registry metadata for one universe filter.",
         "properties": {
@@ -3157,6 +3065,13 @@
           "breadth": {
             "$ref": "#/components/schemas/BreadthBlock"
           },
+          "by_exchange": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ExchangeAnalyticsBlock"
+            },
+            "title": "By Exchange",
+            "type": "object"
+          },
           "foreign_flow": {
             "$ref": "#/components/schemas/ForeignFlowBlock"
           },
@@ -3244,6 +3159,13 @@
             "title": "Filtered Count",
             "type": "integer"
           },
+          "indices": {
+            "items": {
+              "$ref": "#/components/schemas/IntradayIndexQuote"
+            },
+            "title": "Indices",
+            "type": "array"
+          },
           "is_provisional": {
             "default": false,
             "title": "Is Provisional",
@@ -3295,6 +3217,96 @@
           "session_phase"
         ],
         "title": "IntradayBoardResponse",
+        "type": "object"
+      },
+      "IntradayIndexQuote": {
+        "description": "Enriched, immutable intraday quote for a canonical Vietnam benchmark index.",
+        "properties": {
+          "advancers": {
+            "title": "Advancers",
+            "type": "integer"
+          },
+          "change": {
+            "title": "Change",
+            "type": "number"
+          },
+          "change_pct": {
+            "title": "Change Pct",
+            "type": "number"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "decliners": {
+            "title": "Decliners",
+            "type": "integer"
+          },
+          "exchange": {
+            "title": "Exchange",
+            "type": "string"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "is_provisional": {
+            "title": "Is Provisional",
+            "type": "boolean"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ref_value": {
+            "title": "Ref Value",
+            "type": "number"
+          },
+          "total_value": {
+            "title": "Total Value",
+            "type": "number"
+          },
+          "total_volume": {
+            "title": "Total Volume",
+            "type": "integer"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "exchange",
+          "value",
+          "ref_value",
+          "change",
+          "change_pct",
+          "high",
+          "low",
+          "total_volume",
+          "total_value",
+          "advancers",
+          "decliners",
+          "unchanged",
+          "is_provisional",
+          "updated_at"
+        ],
+        "title": "IntradayIndexQuote",
         "type": "object"
       },
       "IntradayQuote": {
@@ -5758,65 +5770,6 @@
         "title": "RebalanceResponse",
         "type": "object"
       },
-      "RefreshResult": {
-        "description": "Progress of one incremental refresh batch.",
-        "properties": {
-          "cursor": {
-            "title": "Cursor",
-            "type": "integer"
-          },
-          "done": {
-            "title": "Done",
-            "type": "boolean"
-          },
-          "failures": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Failures",
-            "type": "object"
-          },
-          "message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Message"
-          },
-          "processed": {
-            "title": "Processed",
-            "type": "integer"
-          },
-          "remaining": {
-            "title": "Remaining",
-            "type": "integer"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          },
-          "symbols_done": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Symbols Done",
-            "type": "array"
-          }
-        },
-        "required": [
-          "done",
-          "status",
-          "processed",
-          "remaining",
-          "cursor"
-        ],
-        "title": "RefreshResult",
-        "type": "object"
-      },
       "ReturnPoint": {
         "description": "One serialisable daily simple return.",
         "properties": {
@@ -7801,82 +7754,6 @@
         ]
       }
     },
-    "/api/v1/data/backfill": {
-      "post": {
-        "description": "Run an incremental on-demand backfill for the requested symbols.",
-        "operationId": "backfill_api_v1_data_backfill_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-refresh-token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Refresh-Token"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BackfillRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BackfillResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Backfill",
-        "tags": [
-          "data"
-        ]
-      }
-    },
     "/api/v1/data/freshness": {
       "get": {
         "description": "Return the latest stored price date and the freshest price source.",
@@ -8203,234 +8080,6 @@
         ]
       }
     },
-    "/api/v1/data/refresh": {
-      "get": {
-        "description": "Run a bounded incremental sync batch and report what remains.",
-        "operationId": "refresh_api_v1_data_refresh_get",
-        "parameters": [
-          {
-            "description": "Resume from a prior call.",
-            "in": "query",
-            "name": "cursor",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "description": "Resume from a prior call.",
-              "minimum": 0,
-              "title": "Cursor",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maximum": 500,
-                  "minimum": 1,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Limit"
-            }
-          },
-          {
-            "in": "query",
-            "name": "time_budget",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "exclusiveMinimum": 0,
-                  "maximum": 110.0,
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Time Budget"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-refresh-token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Refresh-Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RefreshResult"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Refresh",
-        "tags": [
-          "data"
-        ]
-      },
-      "post": {
-        "description": "Run a bounded incremental sync batch and report what remains.",
-        "operationId": "refresh_api_v1_data_refresh_post",
-        "parameters": [
-          {
-            "description": "Resume from a prior call.",
-            "in": "query",
-            "name": "cursor",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "description": "Resume from a prior call.",
-              "minimum": 0,
-              "title": "Cursor",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maximum": 500,
-                  "minimum": 1,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Limit"
-            }
-          },
-          {
-            "in": "query",
-            "name": "time_budget",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "exclusiveMinimum": 0,
-                  "maximum": 110.0,
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Time Budget"
-            }
-          },
-          {
-            "in": "header",
-            "name": "authorization",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-refresh-token",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Refresh-Token"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RefreshResult"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Refresh",
-        "tags": [
-          "data"
-        ]
-      }
-    },
     "/api/v1/health": {
       "get": {
         "description": "Report that the API is up and serving requests.",
@@ -8584,6 +8233,8 @@
                 "effective_price",
                 "change",
                 "change_pct",
+                "high_price",
+                "low_price",
                 "total_volume",
                 "total_value",
                 "foreign_net_vol"
@@ -8917,7 +8568,7 @@
     },
     "/api/v1/prices/{symbol}": {
       "get": {
-        "description": "Return daily prices for a symbol, backfilling once if it is known.",
+        "description": "Return daily prices from V2 storage, with in-memory live fallback when missing.",
         "operationId": "get_prices_api_v1_prices__symbol__get",
         "parameters": [
           {

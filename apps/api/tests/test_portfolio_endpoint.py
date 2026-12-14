@@ -18,10 +18,9 @@ import data as data_pkg
 from app.main import create_app
 from data.context import DataContext
 from data.db.base import create_all, session_scope
-from data.db.repositories import SqlPriceRepository, SqlSymbolRepository
-from data.models import PriceBar, SymbolInfo
 from data.offline import StaticHttpClient
 from data.settings import get_settings
+from data.v2.precompute_schemas import TickerRecord
 from data.v2.schemas import AdjustedOHLCV
 from data.v2.store import V2Store
 
@@ -31,29 +30,14 @@ TODAY = date(2024, 1, 8)  # a Monday, so the last trading day is TODAY itself.
 PRIOR_SESSION = date(2024, 1, 5)
 
 
-def _prices(
-    end: date, count: int, close: float, *, volume: int = 100_000, source: str = "kbs"
-) -> list[PriceBar]:
-    """Return ``count`` daily bars ending at ``end`` (source defaults to KBS)."""
-    start = end - timedelta(days=count - 1)
-    return [
-        PriceBar(
-            date=start + timedelta(days=offset),
-            open=close,
-            high=close,
-            low=close,
-            close=close,
-            adj_close=close,
-            volume=volume,
-            value=float(volume) * close,
-            source=source,
-        )
-        for offset in range(count)
-    ]
-
-
 def _v2_prices(
-    end: date, count: int, *, close: float, close_raw: float, source: str = "ssi_statistics"
+    end: date,
+    count: int,
+    *,
+    close: float,
+    close_raw: float,
+    volume: int = 100_000,
+    source: str = "ssi_statistics",
 ) -> list[AdjustedOHLCV]:
     """Return ``count`` V2 adjusted bars ending at ``end``.
 
@@ -69,8 +53,8 @@ def _v2_prices(
             low=close_raw,
             close=close,
             close_raw=close_raw,
-            volume=100_000,
-            value=float(100_000) * close_raw,
+            volume=volume,
+            value=float(volume) * close_raw,
             source=source,
         )
         for offset in range(count)
@@ -104,8 +88,7 @@ def session_factory(tmp_path, monkeypatch) -> Iterator[sessionmaker[Session]]:
 @pytest.fixture
 def client(session_factory) -> Iterator[TestClient]:
     with session_scope(session_factory) as session:
-        symbols = SqlSymbolRepository(session)
-        prices = SqlPriceRepository(session)
+        store = V2Store(session)
         seed = (
             ("VNM", 50_000.0, 30, 100_000, TODAY),
             ("FPT", 100_000.0, 30, 100_000, TODAY),
@@ -113,9 +96,25 @@ def client(session_factory) -> Iterator[TestClient]:
             ("LOWLIQ", 10_000.0, 30, 1_000, TODAY),
             ("SUSP", 20_000.0, 30, 100_000, TODAY - timedelta(days=40)),
         )
+        store.upsert_ticker_master(
+            [
+                TickerRecord(
+                    ticker=code,
+                    exchange="HOSE",
+                    security_type="stock",
+                    source="test",
+                    data_as_of=TODAY,
+                )
+                for code, _, _, _, _ in seed
+            ]
+        )
         for code, close, count, volume, end in seed:
-            symbols.upsert(SymbolInfo(code=code, exchange="HOSE", type="stock", source="test"))
-            prices.upsert_many(code, _prices(end, count, close, volume=volume))
+            store.upsert_prices(
+                code,
+                _v2_prices(end, count, close=close, close_raw=close, volume=volume, source="kbs"),
+                price_adjustment_basis="ssi_adjusted",
+                data_as_of=TODAY,
+            )
     with TestClient(create_app()) as test_client:
         yield test_client
 
@@ -196,7 +195,7 @@ def test_evaluate_warns_for_low_liquidity(client: TestClient) -> None:
     assert any("low liquidity" in warning for warning in holdings["LOWLIQ"]["warnings"])
 
 
-def test_unknown_symbol_is_queued_for_backfill(client: TestClient) -> None:
+def test_unknown_symbol_reports_missing_price(client: TestClient) -> None:
     response = client.post(
         "/api/v1/portfolio/evaluate",
         json={"holdings": [{"symbol": "ZZZ", "shares": 10}]},
@@ -207,9 +206,8 @@ def test_unknown_symbol_is_queued_for_backfill(client: TestClient) -> None:
 
     assert holding["latest_price"] is None
     assert holding["market_value"] == 0.0
-    assert any("queued" in warning for warning in holding["warnings"])
     assert any("missing price" in warning for warning in holding["warnings"])
-    assert any("queued for backfill" in warning for warning in body["warnings"])
+    assert any("missing price for ZZZ" in warning for warning in body["warnings"])
 
 
 def test_cash_only_portfolio(client: TestClient) -> None:
@@ -243,16 +241,11 @@ def test_negative_shares_are_rejected(client: TestClient) -> None:
 def test_portfolio_prefers_v2_latest_over_stale_v1(
     client: TestClient, session_factory: sessionmaker[Session]
 ) -> None:
-    """A fresh V2 spot bar wins over a stale V1 bar for the same ticker."""
-    # Make FPT's V1 series stale (ends on Friday) and give FPT a fresh V2 bar at TODAY.
-    with session_scope(session_factory) as session:
-        prices = SqlPriceRepository(session)
-        prices.delete("FPT")
-        prices.upsert_many("FPT", _prices(PRIOR_SESSION, 30, 45_000.0))
+    """A fresh V2 spot bar values at close_raw with the true V2 source/date."""
     _seed_v2(
         session_factory,
         "FPT",
-        _v2_prices(TODAY, 30, close=46_850.0, close_raw=46_850.0),
+        _v2_prices(TODAY, 30, close=45_000.0, close_raw=46_850.0),
     )
 
     response = client.post(
@@ -263,7 +256,7 @@ def test_portfolio_prefers_v2_latest_over_stale_v1(
     body = response.json()
     [holding] = body["holdings"]
 
-    # V2's raw (spot) close and fresher date win over the stale V1 bar.
+    # V2's raw (spot) close and fresher date are used.
     assert holding["latest_price"] == pytest.approx(46_850.0)
     assert holding["latest_date"] == TODAY.isoformat()
     assert holding["source"] == "ssi_statistics"
@@ -279,12 +272,19 @@ def test_holding_lagging_the_latest_session_is_flagged_stale(
     client: TestClient, session_factory: sessionmaker[Session]
 ) -> None:
     """A holding whose latest bar trails the global latest session gets a stale flag."""
-    # FPT only has V1 data through the prior session; VNM (seeded by the fixture) is
-    # current at TODAY, so the global latest session is TODAY.
+    # Replace FPT's V2 bars with a series ending on PRIOR_SESSION while VNM ends at TODAY.
+    from sqlalchemy import delete
+
+    from data.db.models import V2DailyPrice
+
     with session_scope(session_factory) as session:
-        prices = SqlPriceRepository(session)
-        prices.delete("FPT")
-        prices.upsert_many("FPT", _prices(PRIOR_SESSION, 30, 45_000.0))
+        session.execute(delete(V2DailyPrice).where(V2DailyPrice.symbol_code == "FPT"))
+        V2Store(session).upsert_prices(
+            "FPT",
+            _v2_prices(PRIOR_SESSION, 30, close=45_000.0, close_raw=45_000.0),
+            price_adjustment_basis="ssi_adjusted",
+            data_as_of=TODAY,
+        )
 
     response = client.post(
         "/api/v1/portfolio/evaluate",

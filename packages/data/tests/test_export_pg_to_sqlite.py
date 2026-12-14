@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import sys
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
 
 import httpx
@@ -14,7 +14,6 @@ from data.db.base import create_all, create_engine_for, create_session_factory, 
 from data.db.models import (
     Base,
     IndexDaily,
-    Symbol,
     V2AdjustmentFlag,
     V2DailyPrice,
     V2FinancialRatio,
@@ -41,16 +40,6 @@ def _seed_source_db(db_path: Path) -> None:
     factory = create_session_factory(engine)
     as_of = date(2026, 12, 4)
     with session_scope(factory) as session:
-        session.add(
-            Symbol(
-                code="FPT",
-                exchange="HOSE",
-                name="FPT Corp",
-                type="stock",
-                source="kbs",
-                updated_at=datetime(2026, 12, 4, 12, 0, tzinfo=UTC),
-            )
-        )
         session.add(
             IndexDaily(
                 index_code="VNINDEX",
@@ -174,7 +163,8 @@ def test_export_database_to_sqlite_copies_all_tables_with_row_parity(tmp_path: P
     )
 
     assert dst_db.exists()
-    assert counts["symbols"] == 1
+    assert counts["indices_daily"] == 1
+    assert counts["v2_ticker_master"] == 1
     assert counts["v2_daily_prices"] == 1
     assert counts["v2_financial_ratios"] == 1
     assert set(counts.keys()) == {t.name for t in Base.metadata.sorted_tables}

@@ -254,10 +254,40 @@ class V2Store:
             update_columns=["exchange", "name", "security_type", "source", "data_as_of"],
         )
 
-    def list_ticker_master(self) -> list[TickerRecord]:
-        """Return the stored universe, sorted by ticker."""
+    def count_ticker_master(self) -> int:
+        """Return the number of rows in ``v2_ticker_master``."""
+        total = self._session.scalar(select(func.count()).select_from(V2TickerMaster))
+        return int(total or 0)
+
+    def list_ticker_master(self, exchange: str | None = None) -> list[TickerRecord]:
+        """Return the stored universe, optionally filtered by exchange, sorted by ticker."""
         statement = select(V2TickerMaster).order_by(V2TickerMaster.ticker)
+        if exchange:
+            statement = statement.where(V2TickerMaster.exchange == exchange.strip().upper())
         return [_ticker_record(row) for row in self._session.scalars(statement)]
+
+    def get_ticker_master(self, ticker: str) -> TickerRecord | None:
+        """Return one ticker's master metadata, or ``None`` when unknown."""
+        key = ticker.strip().upper()
+        if not key:
+            return None
+        row = self._session.get(V2TickerMaster, key)
+        return _ticker_record(row) if row is not None else None
+
+    def get_ticker_master_batch(
+        self, tickers: Sequence[str], *, chunk_size: int = 500
+    ) -> dict[str, TickerRecord]:
+        """Return stored master metadata keyed by upper-cased ticker."""
+        unique = sorted({ticker.strip().upper() for ticker in tickers if ticker.strip()})
+        if not unique:
+            return {}
+        result: dict[str, TickerRecord] = {}
+        for idx in range(0, len(unique), chunk_size):
+            chunk = unique[idx : idx + chunk_size]
+            statement = select(V2TickerMaster).where(V2TickerMaster.ticker.in_(chunk))
+            for row in self._session.scalars(statement):
+                result[row.ticker.upper()] = _ticker_record(row)
+        return result
 
     # -- trading calendar --------------------------------------------------
     def list_index_dates(self, index_code: str = "VNINDEX") -> list[date]:

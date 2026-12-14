@@ -17,30 +17,29 @@ import data as data_pkg
 from app.main import create_app
 from data.context import DataContext
 from data.db.base import create_all, session_scope
-from data.db.repositories import SqlPriceRepository, SqlSymbolRepository
-from data.models import PriceBar, SymbolInfo
 from data.offline import StaticHttpClient
 from data.settings import get_settings
+from data.v2.precompute_schemas import TickerRecord
 from data.v2.schemas import AdjustedOHLCV
 from data.v2.store import V2Store
 
 TODAY = date(2024, 1, 8)  # a Monday, so the last trading day is TODAY itself.
 
 
-def _prices(end: date, count: int, close: float) -> list[PriceBar]:
-    """Return ``count`` daily bars ending at ``end``, sourced from KBS."""
+def _v2_prices(end: date, count: int, close: float, *, source: str = "kbs") -> list[AdjustedOHLCV]:
+    """Return ``count`` V2 daily bars ending at ``end``."""
     start = end - timedelta(days=count - 1)
     return [
-        PriceBar(
+        AdjustedOHLCV(
             date=start + timedelta(days=offset),
             open=close,
             high=close,
             low=close,
             close=close,
-            adj_close=close,
+            close_raw=close,
             volume=100_000,
             value=float(100_000) * close,
-            source="kbs",
+            source=source,
         )
         for offset in range(count)
     ]
@@ -63,10 +62,24 @@ def session_factory(tmp_path, monkeypatch) -> Iterator[sessionmaker[Session]]:
 @pytest.fixture
 def client(session_factory) -> Iterator[TestClient]:
     with session_scope(session_factory) as session:
-        SqlSymbolRepository(session).upsert(
-            SymbolInfo(code="VNM", exchange="HOSE", type="stock", source="test")
+        store = V2Store(session)
+        store.upsert_ticker_master(
+            [
+                TickerRecord(
+                    ticker="VNM",
+                    exchange="HOSE",
+                    security_type="stock",
+                    source="test",
+                    data_as_of=TODAY,
+                )
+            ]
         )
-        SqlPriceRepository(session).upsert_many("VNM", _prices(TODAY, 30, 50_000.0))
+        store.upsert_prices(
+            "VNM",
+            _v2_prices(TODAY, 30, 50_000.0, source="kbs"),
+            price_adjustment_basis="ssi_adjusted",
+            data_as_of=TODAY,
+        )
     with TestClient(create_app()) as test_client:
         yield test_client
 

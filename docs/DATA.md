@@ -83,16 +83,13 @@ data (latest bar behind the last trading day).
   symbol, the sync compares overlapping closes. If they differ by more than
   `VNOPT_PRICE_MISMATCH_TOLERANCE` (default 0.5%) it refetches the full history
   from the new provider and replaces the series (logged).
-- Every price row stores its `source`; every failover is written to `sync_log`.
+- Every price row stores its `source`.
 
 `GET /api/v1/data/providers/status` returns each provider's health, last error and
 circuit-breaker state. `GET /api/v1/data/freshness` combines that with the freshest
-stored price date across both the V1 (`prices_daily`) and V2 (`v2_daily_prices`)
-stores and the provider that owns that bar — the V2 source (e.g. `ssi_statistics`)
-when V2 is current, else the first healthy provider in `PROVIDER_ORDER` (KBS by
-default). The web app's **data-freshness badge** shows that date, the source and
-any failover or stale warnings, so it matches the source the Portfolio page values
-against.
+stored price date in `v2_daily_prices` and its source (e.g. `ssi_statistics`). The
+web app's **data-freshness badge** shows that date, the source and any stale
+warnings.
 
 If **every** provider fails, the API serves the cached database rows with a
 `stale: true` flag and a "data may be stale" warning instead of failing the page.
@@ -108,85 +105,53 @@ built-in snapshot:
 - the recorded VN30 membership (VN30 is the only index with seed constituents —
   a partial board list cannot honestly claim to be VNINDEX/HNXINDEX/UPCoM).
 
-`SyncService.sync_reference_data()` asks the failover chain first and writes the
-snapshot **only** when every provider failed and the table is still empty. It is
-called by `GET /api/v1/symbols` on an empty database, by `sync_benchmark` when the
-constituent lookup fails, and explicitly via
-`python -m data.jobs.sync --reference`. Seeded rows store `source: "seed"`; a later
-successful provider listing replaces them, and existing rows are never overwritten
-by the seed.
+`DataService.list_symbols()` and `DataService.get_index_constituents()` seed
+`v2_ticker_master` / `v2_index_membership` from this snapshot **only** on an empty
+writable database (skipped under `read_only=True`). Seeded rows store
+`source: "seed"` and are replaced by the next V2 precompute run.
 
 ## Database
 
-SQLAlchemy 2 + Alembic. SQLite locally, Postgres in production, selected by
-`DATABASE_URL`.
+SQLAlchemy 2 + Alembic. SQLite locally (or Cloudflare R2 read-only snapshot),
+Postgres in production, selected by `DATABASE_URL`.
 
-Tables: `symbols`, `prices_daily`, `indices_daily`, `index_constituents`,
-`sync_log`, and an empty `corporate_actions` reserved for V2. All access goes
-through repository classes behind `Protocol` interfaces
-(`data/db/repositories.py`); upserts are idempotent.
+Tables (13 business tables + `alembic_version`):
+
+- `indices_daily` (shared benchmark series & V2 trading calendar)
+- `v2_ticker_master`, `v2_sector_map`, `v2_index_membership`
+- `v2_daily_prices`, `v2_liquidity`, `v2_market_cap`, `v2_corporate_actions`
+- `v2_progress`, `v2_adjustment_flags`
+- `v2_financial_ratios`, `v2_sector_statistics`, `v2_financial_statements`
+
+Legacy V1 tables (`corporate_actions`, `prices_daily`, `sync_log`,
+`index_constituents`, `symbols`) were dropped in migrations `0008` and `0009`.
+All `indices_daily` access goes through `SqlIndexRepository`
+(`data/db/repositories.py`) and all V2 table access goes through `V2Store`
+(`data/v2/store.py`); upserts are idempotent.
 
 ```sh
 make migrate          # alembic upgrade head (runs from packages/data)
 ```
 
-## Sync
+## Precompute & live fallback
 
-Two entry points share `data.sync.SyncService`:
-
-- **Manual** (developer): `python -m data.jobs.sync`
-  ```sh
-  python -m data.jobs.sync --backfill VNM --backfill FPT --backfill ACB --benchmarks
-  python -m data.jobs.sync --symbols VNM,FPT --benchmarks
-  python -m data.jobs.sync --reference
-  ```
-- **Scheduled** (production): `POST` (or `GET`) `/api/v1/data/refresh`, protected
-  by `REFRESH_TOKEN`.
-
-The sync is incremental (only missing days), idempotent, processes a bounded batch
-within a time budget, records progress in `sync_log`, and returns `remaining` +
-`cursor` so a run that hits the function time limit can resume (call again with
-`cursor=<value>`).
-
-### Vercel Cron
-
-The root `vercel.json` sets the function region to **`sin1` (Singapore)** — the
-closest Vercel region to Vietnam — and schedules:
-
-```json
-{ "path": "/api/v1/data/refresh", "schedule": "30 8 * * 1-5" }
-```
-
-- `08:30 UTC` = **15:30 Asia/Ho_Chi_Minh (UTC+7)**, 30 minutes after the 15:00
-  Vietnam market close, Monday–Friday.
-- Vercel Cron sends a `GET` request with `Authorization: Bearer ${CRON_SECRET}`.
-  Set `CRON_SECRET` to the same value as `REFRESH_TOKEN` (the endpoint also
-  accepts `X-Refresh-Token`).
-
-Vercel plans differ in cron frequency and function duration; check your plan's
-current limits. If they are not enough, use a **backup scheduler**: any external
-cron service (cron-job.org, UptimeRobot, a small GitHub Action, ...) that sends
-
-```
-POST https://<your-api>/api/v1/data/refresh
-Authorization: Bearer <REFRESH_TOKEN>
-```
-
-on the same weekday schedule, looping with `?cursor=<next_cursor>` until `done`
-is `true`. The endpoint is idempotent, so extra or repeated calls are safe.
+The scheduled production update runs `python -m data.v2.jobs.precompute` via
+GitHub Actions (`.github/workflows/precompute_v2.yml`) and publishes a compacted
+SQLite snapshot to Cloudflare R2 (`scripts/r2_snapshot.py`). For illiquid tail
+tickers missing from `v2_daily_prices`, `DataService` fetches daily bars on demand
+from the live failover chain purely in memory with a per-process TTL cache (zero
+database writes; works identically under `read_only=True`).
 
 ## API routes
 
 ```
-GET  /api/v1/symbols?exchange=            stored symbols (HOSE/HNX/UPCoM)
-GET  /api/v1/prices/{symbol}?start=&end=  daily prices (backfills once if unknown)
-GET  /api/v1/data/index/{index_code}      benchmark daily prices
+GET  /api/v1/symbols?exchange=            stored symbols from v2_ticker_master (HOSE/HNX/UPCoM)
+GET  /api/v1/prices/{symbol}?start=&end=  daily prices (v2_daily_prices + in-memory live fallback)
+GET  /api/v1/data/index/{index_code}      benchmark daily prices (indices_daily)
 GET  /api/v1/data/quality/{symbol}        QualityReport
 GET  /api/v1/data/providers/status        provider health + failover state
-GET  /api/v1/data/freshness               latest price date + active provider
+GET  /api/v1/data/freshness               latest V2 price date + source
 GET  /api/v1/data/probe                   (protected) run the probe
-POST /api/v1/data/refresh                 (protected) incremental sync batch
-GET  /api/v1/data/refresh                 (protected) same, for Vercel Cron
 ```
 
 If a requested symbol is unknown it is backfilled on demand with a bounded

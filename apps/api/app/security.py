@@ -34,9 +34,7 @@ _COMPUTE_PATHS = frozenset(
 )
 _AUTH_PATHS = frozenset(
     {
-        "/api/v1/data/refresh",
         "/api/v1/data/probe",
-        "/api/v1/data/backfill",
     }
 )
 _NO_STORE_PATHS = _AUTH_PATHS

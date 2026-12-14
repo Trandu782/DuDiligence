@@ -16,25 +16,26 @@ import data as data_pkg
 from app.main import create_app
 from data.context import DataContext
 from data.db.base import create_all, session_scope
-from data.db.repositories import SqlPriceRepository, SqlSymbolRepository
-from data.models import PriceBar, SymbolInfo
 from data.offline import StaticHttpClient
 from data.settings import get_settings
+from data.v2.precompute_schemas import TickerRecord
+from data.v2.schemas import AdjustedOHLCV
+from data.v2.store import V2Store
 
 TODAY = date(2024, 1, 8)  # a Monday, so the last trading day is TODAY itself.
 
 
-def _prices(end: date, count: int, close: float, *, source: str = "kbs") -> list[PriceBar]:
-    """Return ``count`` daily bars ending at ``end`` (source defaults to KBS)."""
+def _v2_prices(end: date, count: int, close: float, *, source: str = "kbs") -> list[AdjustedOHLCV]:
+    """Return ``count`` V2 daily bars ending at ``end``."""
     start = end - timedelta(days=count - 1)
     return [
-        PriceBar(
+        AdjustedOHLCV(
             date=start + timedelta(days=offset),
             open=close,
             high=close,
             low=close,
             close=close,
-            adj_close=close,
+            close_raw=close,
             volume=100_000,
             value=float(100_000) * close,
             source=source,
@@ -54,11 +55,27 @@ def client(tmp_path, monkeypatch) -> Iterator[TestClient]:
     create_all(context.engine)
     data_pkg.set_context(context)
     with session_scope(context.session_factory) as session:
-        symbols = SqlSymbolRepository(session)
-        prices = SqlPriceRepository(session)
-        for code, close in (("VNM", 50_000.0), ("FPT", 100_000.0), ("ACB", 30_000.0)):
-            symbols.upsert(SymbolInfo(code=code, exchange="HOSE", type="stock", source="test"))
-            prices.upsert_many(code, _prices(TODAY, 30, close))
+        store = V2Store(session)
+        seed = (("VNM", 50_000.0), ("FPT", 100_000.0), ("ACB", 30_000.0))
+        store.upsert_ticker_master(
+            [
+                TickerRecord(
+                    ticker=code,
+                    exchange="HOSE",
+                    security_type="stock",
+                    source="test",
+                    data_as_of=TODAY,
+                )
+                for code, _ in seed
+            ]
+        )
+        for code, close in seed:
+            store.upsert_prices(
+                code,
+                _v2_prices(TODAY, 30, close),
+                price_adjustment_basis="ssi_adjusted",
+                data_as_of=TODAY,
+            )
     with TestClient(create_app()) as test_client:
         yield test_client
     data_pkg.set_context(None)

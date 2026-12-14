@@ -16,11 +16,10 @@ from app.main import create_app
 from app.security import MAX_REQUEST_BODY_BYTES
 from data.context import DataContext
 from data.db.base import create_all, create_engine_for, session_scope
-from data.db.repositories import SqlSymbolRepository, SqlSyncLogRepository
 from data.errors import AllProvidersFailedError, EmptyResultError
 from data.fallback import FallbackProvider
 from data.http import HttpResponse, HttpxHttpClient
-from data.models import PriceBar, SymbolInfo
+from data.models import PriceBar
 from data.offline import StaticHttpClient
 from data.providers.base import ProviderBase
 from data.providers.kbs import KbsProvider
@@ -29,7 +28,9 @@ from data.v2.analytics.cache import cache_size, cached_build, clear_analytics_ca
 from data.v2.analytics.schemas import AnalyticsPayload, Window
 from data.v2.analytics.service import AnalyticsRequest, _request_key
 from data.v2.config import V2DataSettings
+from data.v2.precompute_schemas import TickerRecord
 from data.v2.providers.kbs import KbsAdapter
+from data.v2.store import V2Store
 
 TODAY = date(2024, 1, 8)
 STRONG_TOKEN = "a" * 32
@@ -47,8 +48,16 @@ def sec_client(tmp_path, monkeypatch) -> Iterator[tuple[TestClient, DataContext]
     )
     create_all(context.engine)
     with session_scope(context.session_factory) as session:
-        SqlSymbolRepository(session).upsert(
-            SymbolInfo(code="VNM", exchange="HOSE", type="stock", source="test")
+        V2Store(session).upsert_ticker_master(
+            [
+                TickerRecord(
+                    ticker="VNM",
+                    exchange="HOSE",
+                    security_type="stock",
+                    source="test",
+                    data_as_of=TODAY,
+                )
+            ]
         )
     data_pkg.set_context(context)
     with TestClient(create_app()) as test_client:
@@ -57,33 +66,33 @@ def sec_client(tmp_path, monkeypatch) -> Iterator[tuple[TestClient, DataContext]
     get_settings.cache_clear()
 
 
-def test_backfill_requires_auth_and_enforces_bounds(
+def test_probe_requires_auth_and_enforces_bounds(
     sec_client: tuple[TestClient, DataContext],
 ) -> None:
     client, _ = sec_client
-    assert client.post("/api/v1/data/backfill", json={"symbols": ["VNM"]}).status_code == 401
+    assert client.get("/api/v1/data/probe").status_code == 401
 
-    ok = client.post(
-        "/api/v1/data/backfill",
+    ok = client.get(
+        "/api/v1/data/probe",
         headers={"Authorization": f"Bearer {STRONG_TOKEN}"},
-        json={"symbols": ["VNM"], "history_days": 30},
+        params={"tickers": "VNM"},
     )
     assert ok.status_code == 200
     assert ok.headers.get("cache-control") == "no-store"
 
-    too_many = client.post(
-        "/api/v1/data/backfill",
+    too_many = client.get(
+        "/api/v1/data/probe",
         headers={"Authorization": f"Bearer {STRONG_TOKEN}"},
-        json={"symbols": [f"S{i:02d}" for i in range(26)]},
+        params={"tickers": ",".join(f"S{i:02d}" for i in range(11))},
     )
     assert too_many.status_code == 422
 
-    bad_days = client.post(
-        "/api/v1/data/backfill",
+    bad_years = client.get(
+        "/api/v1/data/probe",
         headers={"Authorization": f"Bearer {STRONG_TOKEN}"},
-        json={"symbols": ["VNM"], "history_days": 3651},
+        params={"tickers": "VNM", "years": 25},
     )
-    assert bad_days.status_code == 422
+    assert bad_years.status_code == 422
 
 
 @pytest.mark.parametrize(
@@ -135,7 +144,7 @@ def test_path_encoded_slash_and_traversal_rejected_with_422(
         assert client.get(f"/api/v1/v2/fundamentals/{encoded}").status_code == 422
 
 
-def test_unknown_symbol_read_does_not_pollute_symbols_or_sync_log(
+def test_unknown_symbol_read_does_not_pollute_ticker_master(
     sec_client: tuple[TestClient, DataContext],
 ) -> None:
     client, context = sec_client
@@ -151,12 +160,10 @@ def test_unknown_symbol_read_does_not_pollute_symbols_or_sync_log(
     assert eval_resp.status_code == 200
 
     with session_scope(context.session_factory) as session:
-        symbols = SqlSymbolRepository(session)
-        logs = SqlSyncLogRepository(session)
-        assert symbols.get("NOTREAL") is None
-        assert symbols.get("ALSOBAD") is None
-        assert symbols.get("VNM") is not None
-        assert logs.recent(10) == []
+        store = V2Store(session)
+        assert store.get_ticker_master("NOTREAL") is None
+        assert store.get_ticker_master("ALSOBAD") is None
+        assert store.get_ticker_master("VNM") is not None
 
 
 def test_dates_before_2000_return_422(sec_client: tuple[TestClient, DataContext]) -> None:
@@ -295,20 +302,20 @@ def test_production_mode_hardens_docs_cors_and_refresh_token(
             assert health.headers.get("referrer-policy") == "no-referrer"
 
             # Placeholder or short tokens are rejected with 503 in production.
-            weak = client.post(
-                "/api/v1/data/backfill",
+            weak = client.get(
+                "/api/v1/data/probe",
                 headers={"Authorization": "Bearer change-me"},
-                json={"symbols": ["VNM"]},
+                params={"tickers": "VNM"},
             )
             assert weak.status_code == 503
             assert "VNOPT_REFRESH_TOKEN" not in weak.text
 
             monkeypatch.setenv("VNOPT_REFRESH_TOKEN", "short-token")
             get_settings.cache_clear()
-            short = client.post(
-                "/api/v1/data/backfill",
+            short = client.get(
+                "/api/v1/data/probe",
                 headers={"Authorization": "Bearer short-token"},
-                json={"symbols": ["VNM"]},
+                params={"tickers": "VNM"},
             )
             assert short.status_code == 503
     finally:
@@ -343,16 +350,16 @@ def test_body_size_limit_and_rate_limiter_and_security_headers(
 
             # Auth tier allows 10 req/min; 11th request returns 429 with Retry-After.
             for _ in range(10):
-                resp = client.post(
-                    "/api/v1/data/backfill",
+                resp = client.get(
+                    "/api/v1/data/probe",
                     headers={"Authorization": f"Bearer {STRONG_TOKEN}"},
-                    json={"symbols": []},
+                    params={"tickers": "VNM"},
                 )
                 assert resp.status_code == 200
-            throttled = client.post(
-                "/api/v1/data/backfill",
+            throttled = client.get(
+                "/api/v1/data/probe",
                 headers={"Authorization": f"Bearer {STRONG_TOKEN}"},
-                json={"symbols": []},
+                params={"tickers": "VNM"},
             )
             assert throttled.status_code == 429
             assert int(throttled.headers["retry-after"]) >= 1

@@ -25,12 +25,13 @@ from data.db.models import (
     V2SectorMap,
     V2TickerMaster,
 )
-from data.models import SymbolInfo
 from data.offline import StaticHttpClient
 from data.settings import DataSettings
 from data.v2.analytics.cache import clear_analytics_cache
 from data.v2.analytics.service import AnalyticsRequest, AnalyticsService
 from data.v2.analytics.universe_reader import load_universe_snapshot
+from data.v2.precompute_schemas import TickerRecord
+from data.v2.store import V2Store
 
 
 def _seed_v2_db(db_path: Path, *, as_of: date, sector_name: str, close_price: float) -> None:
@@ -203,9 +204,16 @@ def test_contextvar_isolation_across_concurrent_threads(tmp_path: Path) -> None:
         create_all(eng)
         fac = create_session_factory(eng)
         with session_scope(fac) as s:
-            from data.db.repositories import SqlSymbolRepository
-
-            SqlSymbolRepository(s).upsert(SymbolInfo(code=sym, exchange="HOSE", source="test"))
+            V2Store(s).upsert_ticker_master(
+                [
+                    TickerRecord(
+                        ticker=sym,
+                        exchange="HOSE",
+                        source="test",
+                        data_as_of=date(2026, 12, 4),
+                    )
+                ]
+            )
         eng.dispose()
 
     registry = DataContextRegistry(

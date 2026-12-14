@@ -161,8 +161,6 @@ export type UniverseCompareResponse = Schemas["UniverseCompareResponse"];
 export type StockPerformanceBlock = Schemas["StockPerformanceBlock"];
 export type BenchmarkPerformanceBlock = Schemas["BenchmarkPerformanceBlock"];
 export type PresetResponse = Schemas["PresetResponse"];
-export type BackfillSymbolResult = Schemas["BackfillSymbolResult"];
-export type BackfillResponse = Schemas["BackfillResponse"];
 
 export function fetchSymbols(exchange?: string): Promise<SymbolListResponse> {
   const query = exchange ? `?exchange=${encodeURIComponent(exchange)}` : "";
@@ -194,13 +192,6 @@ export function compareUniverseStocks(
     method: "POST",
     signal,
     body: JSON.stringify(withActiveSettings(body)),
-  });
-}
-
-export function backfillSymbols(symbols: string[]): Promise<BackfillResponse> {
-  return request<BackfillResponse>("/api/v1/data/backfill", {
-    method: "POST",
-    body: JSON.stringify({ symbols }),
   });
 }
 

@@ -19,10 +19,11 @@ from app.main import app, create_app
 from core.settings import UserSettings
 from data.context import DataContext
 from data.db.base import create_all, session_scope
-from data.db.repositories import SqlIndexRepository, SqlSymbolRepository
-from data.models import PriceBar, SymbolInfo
+from data.db.repositories import SqlIndexRepository
+from data.models import PriceBar
 from data.offline import StaticHttpClient
 from data.settings import get_settings
+from data.v2.precompute_schemas import TickerRecord
 from data.v2.schemas import AdjustedOHLCV
 from data.v2.store import V2Store
 
@@ -99,17 +100,26 @@ def client(tmp_path, monkeypatch) -> Iterator[TestClient]:
     create_all(context.engine)
     data_pkg.set_context(context)
     with session_scope(context.session_factory) as session:
-        symbols = SqlSymbolRepository(session)
         store = V2Store(session)
         indices = SqlIndexRepository(session)
-        for code, base, phase in (
+        seed = (
             ("AAA", 50_000.0, 0.0),
             ("BBB", 30_000.0, 2.0),
             ("CCC", 70_000.0, 4.0),
-        ):
-            symbols.upsert(
-                SymbolInfo(code=code, exchange="HOSE", type="stock", source="test")
-            )
+        )
+        store.upsert_ticker_master(
+            [
+                TickerRecord(
+                    ticker=code,
+                    exchange="HOSE",
+                    security_type="stock",
+                    source="test",
+                    data_as_of=TODAY,
+                )
+                for code, _, _ in seed
+            ]
+        )
+        for code, base, phase in seed:
             store.upsert_prices(
                 code,
                 _v2_bars(START, 260, base=base, phase=phase),
@@ -144,13 +154,22 @@ def long_client(tmp_path, monkeypatch) -> Iterator[TestClient]:
     create_all(context.engine)
     data_pkg.set_context(context)
     with session_scope(context.session_factory) as session:
-        symbols = SqlSymbolRepository(session)
         store = V2Store(session)
         indices = SqlIndexRepository(session)
-        for code, base, phase in (("AAA", 50_000.0, 0.0), ("BBB", 30_000.0, 2.0)):
-            symbols.upsert(
-                SymbolInfo(code=code, exchange="HOSE", type="stock", source="test")
-            )
+        seed = (("AAA", 50_000.0, 0.0), ("BBB", 30_000.0, 2.0))
+        store.upsert_ticker_master(
+            [
+                TickerRecord(
+                    ticker=code,
+                    exchange="HOSE",
+                    security_type="stock",
+                    source="test",
+                    data_as_of=TODAY,
+                )
+                for code, _, _ in seed
+            ]
+        )
+        for code, base, phase in seed:
             store.upsert_prices(
                 code,
                 _v2_bars(LONG_START, 1500, base=base, phase=phase),

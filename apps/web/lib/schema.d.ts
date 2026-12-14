@@ -64,26 +64,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/data/backfill": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Backfill
-         * @description Run an incremental on-demand backfill for the requested symbols.
-         */
-        post: operations["backfill_api_v1_data_backfill_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/data/freshness": {
         parameters: {
             query?: never;
@@ -198,30 +178,6 @@ export interface paths {
         get: operations["get_quality_api_v1_data_quality__symbol__get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/data/refresh": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Refresh
-         * @description Run a bounded incremental sync batch and report what remains.
-         */
-        get: operations["refresh_api_v1_data_refresh_get"];
-        put?: never;
-        /**
-         * Refresh
-         * @description Run a bounded incremental sync batch and report what remains.
-         */
-        post: operations["refresh_api_v1_data_refresh_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -463,7 +419,7 @@ export interface paths {
         };
         /**
          * Get Prices
-         * @description Return daily prices for a symbol, backfilling once if it is known.
+         * @description Return daily prices from V2 storage, with in-memory live fallback when missing.
          */
         get: operations["get_prices_api_v1_prices__symbol__get"];
         put?: never;
@@ -1137,55 +1093,6 @@ export interface components {
             period_type: string;
         };
         /**
-         * BackfillRequest
-         * @description Symbols to backfill on demand (the Universe page's Refresh data action).
-         */
-        BackfillRequest: {
-            /**
-             * History Days
-             * @description History depth to fetch when a symbol has no stored bars.
-             */
-            history_days?: number | null;
-            /**
-             * Symbols
-             * @description Ticker codes to sync.
-             */
-            symbols?: string[];
-        };
-        /**
-         * BackfillResponse
-         * @description Per-symbol outcome of an on-demand backfill.
-         */
-        BackfillResponse: {
-            /** Requested */
-            requested: number;
-            /** Results */
-            results: components["schemas"]["BackfillSymbolResult"][];
-            /** Synced */
-            synced: number;
-        };
-        /**
-         * BackfillSymbolResult
-         * @description Outcome of syncing one symbol.
-         */
-        BackfillSymbolResult: {
-            /** Message */
-            message?: string | null;
-            /** Ok */
-            ok: boolean;
-            /** Provider */
-            provider?: string | null;
-            /**
-             * Rows
-             * @default 0
-             */
-            rows: number;
-            /** Status */
-            status: string;
-            /** Symbol */
-            symbol: string;
-        };
-        /**
          * BacktestDefaults
          * @description Conservative defaults preselected by the UI.
          */
@@ -1791,6 +1698,15 @@ export interface components {
             reason: string;
         };
         /**
+         * ExchangeAnalyticsBlock
+         * @description Per-exchange intraday breadth, liquidity, and foreign flow rollup.
+         */
+        ExchangeAnalyticsBlock: {
+            breadth?: components["schemas"]["BreadthBlock"];
+            foreign_flow?: components["schemas"]["ForeignFlowBlock"];
+            liquidity?: components["schemas"]["LiquidityBlock"];
+        };
+        /**
          * FilterOption
          * @description Registry metadata for one universe filter.
          */
@@ -2319,6 +2235,10 @@ export interface components {
          */
         IntradayAnalyticsBlocks: {
             breadth?: components["schemas"]["BreadthBlock"];
+            /** By Exchange */
+            by_exchange?: {
+                [key: string]: components["schemas"]["ExchangeAnalyticsBlock"];
+            };
             foreign_flow?: components["schemas"]["ForeignFlowBlock"];
             liquidity?: components["schemas"]["LiquidityBlock"];
             /** Sector Summary */
@@ -2354,6 +2274,8 @@ export interface components {
              * @default 0
              */
             filtered_count: number;
+            /** Indices */
+            indices?: components["schemas"]["IntradayIndexQuote"][];
             /**
              * Is Provisional
              * @default false
@@ -2378,6 +2300,47 @@ export interface components {
              * @default 0
              */
             total_count: number;
+        };
+        /**
+         * IntradayIndexQuote
+         * @description Enriched, immutable intraday quote for a canonical Vietnam benchmark index.
+         */
+        IntradayIndexQuote: {
+            /** Advancers */
+            advancers: number;
+            /** Change */
+            change: number;
+            /** Change Pct */
+            change_pct: number;
+            /** Code */
+            code: string;
+            /** Decliners */
+            decliners: number;
+            /** Exchange */
+            exchange: string;
+            /** High */
+            high: number;
+            /** Is Provisional */
+            is_provisional: boolean;
+            /** Low */
+            low: number;
+            /** Name */
+            name: string;
+            /** Ref Value */
+            ref_value: number;
+            /** Total Value */
+            total_value: number;
+            /** Total Volume */
+            total_volume: number;
+            /** Unchanged */
+            unchanged: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Value */
+            value: number;
         };
         /**
          * IntradayQuote
@@ -3495,30 +3458,6 @@ export interface components {
             warnings: string[];
         };
         /**
-         * RefreshResult
-         * @description Progress of one incremental refresh batch.
-         */
-        RefreshResult: {
-            /** Cursor */
-            cursor: number;
-            /** Done */
-            done: boolean;
-            /** Failures */
-            failures?: {
-                [key: string]: string;
-            };
-            /** Message */
-            message?: string | null;
-            /** Processed */
-            processed: number;
-            /** Remaining */
-            remaining: number;
-            /** Status */
-            status: string;
-            /** Symbols Done */
-            symbols_done?: string[];
-        };
-        /**
          * ReturnPoint
          * @description One serialisable daily simple return.
          */
@@ -4425,42 +4364,6 @@ export interface operations {
             };
         };
     };
-    backfill_api_v1_data_backfill_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-                "x-refresh-token"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BackfillRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BackfillResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     data_freshness_api_v1_data_freshness_get: {
         parameters: {
             query?: never;
@@ -4624,80 +4527,6 @@ export interface operations {
             };
         };
     };
-    refresh_api_v1_data_refresh_get: {
-        parameters: {
-            query?: {
-                /** @description Resume from a prior call. */
-                cursor?: number;
-                limit?: number | null;
-                time_budget?: number | null;
-            };
-            header?: {
-                authorization?: string | null;
-                "x-refresh-token"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RefreshResult"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    refresh_api_v1_data_refresh_post: {
-        parameters: {
-            query?: {
-                /** @description Resume from a prior call. */
-                cursor?: number;
-                limit?: number | null;
-                time_budget?: number | null;
-            };
-            header?: {
-                authorization?: string | null;
-                "x-refresh-token"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RefreshResult"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     read_health_api_v1_health_get: {
         parameters: {
             query?: never;
@@ -4760,7 +4589,7 @@ export interface operations {
                 exchange?: string | null;
                 /** @description Case-insensitive symbol/sector search */
                 search?: string | null;
-                sort_by?: "symbol" | "effective_price" | "change" | "change_pct" | "total_volume" | "total_value" | "foreign_net_vol";
+                sort_by?: "symbol" | "effective_price" | "change" | "change_pct" | "high_price" | "low_price" | "total_volume" | "total_value" | "foreign_net_vol";
                 sort_dir?: "asc" | "desc";
             };
             header?: never;

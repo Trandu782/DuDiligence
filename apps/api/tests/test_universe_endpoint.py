@@ -17,10 +17,10 @@ import data as data_pkg
 from app.main import create_app
 from data.context import DataContext
 from data.db.base import create_all, session_scope
-from data.db.repositories import SqlSymbolRepository
-from data.models import PriceBar, SymbolInfo
+from data.models import PriceBar
 from data.offline import StaticHttpClient
 from data.settings import get_settings
+from data.v2.precompute_schemas import TickerRecord
 from data.v2.schemas import AdjustedOHLCV
 from data.v2.store import V2Store
 
@@ -71,7 +71,6 @@ def client(tmp_path, monkeypatch) -> Iterator[TestClient]:
     create_all(context.engine)
     data_pkg.set_context(context)
     with session_scope(context.session_factory) as session:
-        symbols = SqlSymbolRepository(session)
         store = V2Store(session)
         seed = (
             ("LIQ", "HOSE", 40, 2_000_000_000.0),
@@ -83,10 +82,19 @@ def client(tmp_path, monkeypatch) -> Iterator[TestClient]:
             ("VHM", "HOSE", 35, 2_000_000_000.0),
             ("DCM", "HOSE", 35, 2_000_000_000.0),
         )
-        for code, exchange, count, value in seed:
-            symbols.upsert(
-                SymbolInfo(code=code, exchange=exchange, type="stock", source="test")
-            )
+        store.upsert_ticker_master(
+            [
+                TickerRecord(
+                    ticker=code,
+                    exchange=exchange,
+                    security_type="stock",
+                    source="test",
+                    data_as_of=TODAY,
+                )
+                for code, exchange, _, _ in seed
+            ]
+        )
+        for code, _exchange, count, value in seed:
             store.upsert_prices(
                 code,
                 _v2_bars(START, count, value=value),
@@ -220,43 +228,4 @@ def test_build_rejects_unknown_filter(client: TestClient) -> None:
         },
     )
     assert response.status_code == 422
-
-
-def test_backfill_endpoint_requires_token(client: TestClient) -> None:
-    response = client.post("/api/v1/data/backfill", json={"symbols": ["liq"]})
-    assert response.status_code in (401, 503)
-
-    # With a token configured, unauthenticated calls return 401.
-    get_settings.cache_clear()
-    import os
-
-    prev = os.environ.get("VNOPT_REFRESH_TOKEN")
-    os.environ["VNOPT_REFRESH_TOKEN"] = "unit-test-backfill-token"
-    try:
-        unauth = client.post("/api/v1/data/backfill", json={"symbols": ["liq"]})
-        assert unauth.status_code == 401
-    finally:
-        if prev is None:
-            os.environ.pop("VNOPT_REFRESH_TOKEN", None)
-        else:
-            os.environ["VNOPT_REFRESH_TOKEN"] = prev
-        get_settings.cache_clear()
-
-
-def test_backfill_endpoint_runs_per_symbol(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("VNOPT_REFRESH_TOKEN", "unit-test-backfill-token")
-    get_settings.cache_clear()
-    response = client.post(
-        "/api/v1/data/backfill",
-        headers={"Authorization": "Bearer unit-test-backfill-token"},
-        json={"symbols": ["liq"]},
-    )
-    assert response.status_code == 200
-    body = response.json()
-    assert body["requested"] == 1
-    [result] = body["results"]
-    assert result["symbol"] == "LIQ"
-    assert "status" in result
 

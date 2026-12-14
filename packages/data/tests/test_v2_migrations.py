@@ -24,12 +24,7 @@ _INI = _PACKAGES_DATA / "alembic.ini"
 
 EXPECTED_TABLES = {
     "alembic_version",
-    "symbols",
-    "prices_daily",
     "indices_daily",
-    "index_constituents",
-    "sync_log",
-    "corporate_actions",
     "v2_ticker_master",
     "v2_sector_map",
     "v2_index_membership",
@@ -46,13 +41,26 @@ EXPECTED_TABLES = {
 
 #: (revision_to_downgrade_to, tables_that_migration created and must now be gone).
 _REV_DOWN: tuple[tuple[str | None, set[str]], ...] = (
+    ("0008_drop_v1_corporate_actions", set()),  # 0009 drops 4 V1 tables (downgrade recreates)
+    ("0007_v2_financial_statements", set()),  # 0008 drops corporate_actions (downgrade recreates)
     ("0006_v2_query_indexes", {"v2_financial_statements"}),
     ("0005_v2_financial_ratios", set()),
     ("0004_v2_adjustment_flag_anomalies", {"v2_financial_ratios", "v2_sector_statistics"}),
     ("0003_v2_adjustment_flags", set()),  # 0004 only drops the anomalies column
     ("0002_v2_precompute", {"v2_adjustment_flags"}),
     ("0001_initial", {"v2_ticker_master", "v2_sector_map"}),
-    (None, {"symbols", "prices_daily", "v2_progress"}),  # back to base
+    (
+        None,
+        {
+            "symbols",
+            "prices_daily",
+            "indices_daily",
+            "index_constituents",
+            "sync_log",
+            "corporate_actions",
+            "v2_progress",
+        },
+    ),  # back to base
 )
 
 
@@ -188,6 +196,48 @@ def test_0007_v2_financial_statements_upgrade_and_downgrade(
         assert "v2_financial_statements" not in inspect(engine).get_table_names()
     finally:
         engine.dispose()
+
+
+def test_0008_drop_v1_corporate_actions_upgrade_and_downgrade(
+    alembic_config: Config, tmp_path: Path
+) -> None:
+    """Migration 0008 drops the dead V1 corporate_actions stub and restores it on downgrade."""
+    url = f"sqlite:///{(tmp_path / 'migrate.db').as_posix()}"
+    command.upgrade(alembic_config, "0007_v2_financial_statements")
+    assert "corporate_actions" in _table_names(url)
+
+    command.upgrade(alembic_config, "0008_drop_v1_corporate_actions")
+    tables_after_upgrade = _table_names(url)
+    assert "corporate_actions" not in tables_after_upgrade
+    assert "v2_corporate_actions" in tables_after_upgrade
+
+    command.downgrade(alembic_config, "0007_v2_financial_statements")
+    assert "corporate_actions" in _table_names(url)
+
+
+def test_0009_drop_legacy_v1_tables_upgrade_and_downgrade(
+    alembic_config: Config, tmp_path: Path
+) -> None:
+    """Migration 0009 drops the 4 obsolete V1 tables, keeps indices_daily, and downgrades."""
+    url = f"sqlite:///{(tmp_path / 'migrate.db').as_posix()}"
+    legacy = {"prices_daily", "sync_log", "index_constituents", "symbols"}
+
+    command.upgrade(alembic_config, "0008_drop_v1_corporate_actions")
+    assert legacy <= _table_names(url)
+
+    command.upgrade(alembic_config, "head")
+    tables_at_head = _table_names(url)
+    assert tables_at_head == EXPECTED_TABLES
+    assert not (tables_at_head & legacy)
+    assert "indices_daily" in tables_at_head
+
+    command.downgrade(alembic_config, "-1")
+    tables_after_down = _table_names(url)
+    assert legacy <= tables_after_down
+    assert "indices_daily" in tables_after_down
+
+    command.upgrade(alembic_config, "head")
+    assert _table_names(url) == EXPECTED_TABLES
 
 
 def test_v2_progress_state_column_supports_pre_screen_rejected(

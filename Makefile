@@ -7,7 +7,7 @@ PYTEST := $(PYTHON) -m pytest
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install dev test test-web lint typecheck client client-check check build migrate sync
+.PHONY: help install dev test test-web lint typecheck client client-check check build migrate
 
 help:
 	@echo "VN Portfolio Optimizer - development commands"
@@ -23,7 +23,6 @@ help:
 	@echo "  make check        Run lint, typecheck, client check and tests (the full gate)"
 	@echo "  make build        Build the web app for production"
 	@echo "  make migrate      Apply database migrations (alembic upgrade head)"
-	@echo "  make sync         Sync sample tickers + benchmarks (needs providers)"
 
 install:
 	$(PYTHON) -m pip install --upgrade pip
@@ -60,6 +59,3 @@ build:
 
 migrate:
 	cd packages/data && $(PYTHON) -m alembic upgrade head
-
-sync:
-	$(PYTHON) -m data.jobs.sync --backfill VNM --backfill FPT --backfill ACB --benchmarks

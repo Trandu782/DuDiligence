@@ -8,7 +8,10 @@ failover chain already own that - so the API layer stays thin.
 
 from __future__ import annotations
 
+import threading
+import time
 from collections.abc import Callable, Sequence
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy.orm import Session, sessionmaker
@@ -17,12 +20,8 @@ from core.market_rules import DEFAULT_MARKET_RULES
 from data.benchmarks import BENCHMARK_BY_CODE
 from data.calendar import last_trading_day, trading_days_between
 from data.db.base import session_scope
-from data.db.repositories import (
-    SqlConstituentRepository,
-    SqlIndexRepository,
-    SqlPriceRepository,
-    SqlSymbolRepository,
-)
+from data.db.repositories import SqlIndexRepository
+from data.errors import AllProvidersFailedError, DataError
 from data.fallback import FallbackProvider
 from data.models import (
     DataFreshness,
@@ -34,10 +33,35 @@ from data.models import (
     SymbolInfo,
 )
 from data.quality import run_quality_checks
+from data.seed import SEED_SOURCE, seed_constituents, seed_symbols
 from data.settings import DataSettings
-from data.sync import SyncService
+from data.v2.precompute_schemas import TickerRecord
 from data.v2.schemas import AdjustedOHLCV
 from data.v2.store import V2Store
+
+#: Board-level indices whose membership is derived from ``v2_ticker_master.exchange``.
+_BOARD_INDEX_EXCHANGE: dict[str, str] = {
+    "VNINDEX": "HOSE",
+    "HNXINDEX": "HNX",
+    "UPCOMINDEX": "UPCOM",
+}
+
+#: Per-process TTL cache defaults for in-memory live provider fallbacks (Option B).
+_LIVE_FALLBACK_TTL_SECONDS = 300.0
+_LIVE_FALLBACK_ERROR_TTL_SECONDS = 60.0
+_LIVE_FALLBACK_MAX_ENTRIES = 256
+_LIVE_FALLBACK_MAX_WORKERS = 4
+_LIVE_FALLBACK_BATCH_TIMEOUT_SECONDS = 8.0
+
+
+def _ticker_to_symbol_info(record: TickerRecord) -> SymbolInfo:
+    return SymbolInfo(
+        code=record.ticker,
+        exchange=record.exchange,
+        name=record.name,
+        type=record.security_type,
+        source=record.source,
+    )
 
 
 class DataService:
@@ -47,27 +71,35 @@ class DataService:
         self,
         *,
         session_factory: sessionmaker[Session],
-        sync_service: SyncService,
         fallback: FallbackProvider,
         settings: DataSettings,
         today_provider: Callable[[], date] | None = None,
         read_only: bool = False,
+        monotonic: Callable[[], float] | None = None,
+        live_fallback_ttl_seconds: float = _LIVE_FALLBACK_TTL_SECONDS,
+        live_fallback_timeout_seconds: float = _LIVE_FALLBACK_BATCH_TIMEOUT_SECONDS,
     ) -> None:
         self._session_factory = session_factory
-        self._sync = sync_service
         self._fallback = fallback
         self._settings = settings
         self._today: Callable[[], date] = today_provider or date.today
         self._read_only = read_only
+        self._monotonic: Callable[[], float] = monotonic or time.monotonic
+        self._live_fallback_ttl_seconds = max(0.0, live_fallback_ttl_seconds)
+        self._live_fallback_timeout_seconds = max(0.1, live_fallback_timeout_seconds)
         self._symbol_cache: dict[str, SymbolInfo] = {}
         self._v2_price_cache: dict[tuple[str, date, date], tuple[PriceSeries, bool]] = {}
         self._v2_cache_stamp: tuple[date | None, date] | None = None
+        self._live_fallback_cache: dict[tuple[str, date, date], tuple[float, PriceSeries]] = {}
+        self._live_fallback_lock = threading.Lock()
 
     def clear_caches(self) -> None:
-        """Clear in-memory symbol and V2 price caches (e.g. after an R2 snapshot swap)."""
+        """Clear in-memory symbol, V2 price, and live-fallback caches."""
         self._symbol_cache.clear()
         self._v2_price_cache.clear()
         self._v2_cache_stamp = None
+        with self._live_fallback_lock:
+            self._live_fallback_cache.clear()
 
     @property
     def today(self) -> date:
@@ -75,29 +107,42 @@ class DataService:
         return self._today()
 
     def list_symbols(self, exchange: str | None = None) -> list[SymbolInfo]:
-        """Return stored symbols, seeding reference data once on an empty database.
+        """Return stored symbols from ``v2_ticker_master``, seeding once on an empty DB.
 
-        Ticker search must not depend on a prior cron run, so the first request
-        against an empty ``symbols`` table asks the failover chain for a listing
-        and accepts the built-in snapshot when every provider is unavailable.
+        Ticker search must not depend on a prior precompute run on a fresh local DB,
+        so an empty writable ``v2_ticker_master`` falls back to the built-in seed
+        snapshot without touching V1 ``symbols``.
         """
         with session_scope(self._session_factory) as session:
-            repository = SqlSymbolRepository(session)
-            empty = repository.count() == 0
-            symbols = repository.list(exchange)
+            store = V2Store(session)
+            empty = store.count_ticker_master() == 0
+            records = store.list_ticker_master(exchange=exchange)
         if empty and not self._read_only:
-            self._sync.sync_reference_data()
+            seeded = [
+                TickerRecord(
+                    ticker=info.code,
+                    exchange=info.exchange,
+                    name=info.name,
+                    security_type=info.type,
+                    source=info.source,
+                    data_as_of=self._today(),
+                )
+                for info in seed_symbols()
+            ]
             with session_scope(self._session_factory) as session:
-                symbols = SqlSymbolRepository(session).list(exchange)
-        return symbols
+                store = V2Store(session)
+                store.upsert_ticker_master(seeded)
+                records = store.list_ticker_master(exchange=exchange)
+        return [_ticker_to_symbol_info(record) for record in records]
 
     def get_symbol(self, code: str) -> SymbolInfo | None:
-        """Return the stored metadata for ``code`` (or ``None`` when unknown)."""
+        """Return the stored metadata for ``code`` from ``v2_ticker_master`` (or ``None``)."""
         key = code.strip().upper()
         if key in self._symbol_cache:
             return self._symbol_cache[key]
         with session_scope(self._session_factory) as session:
-            info = SqlSymbolRepository(session).get(key)
+            record = V2Store(session).get_ticker_master(key)
+        info = _ticker_to_symbol_info(record) if record is not None else None
         if info is not None:
             self._symbol_cache[key] = info
         return info
@@ -115,7 +160,11 @@ class DataService:
                 missing.append(code)
         if missing:
             with session_scope(self._session_factory) as session:
-                fetched = SqlSymbolRepository(session).get_many(missing)
+                records = V2Store(session).get_ticker_master_batch(missing)
+            fetched = {
+                ticker: _ticker_to_symbol_info(record)
+                for ticker, record in records.items()
+            }
             self._symbol_cache.update(fetched)
             result.update(fetched)
         return result
@@ -136,20 +185,37 @@ class DataService:
             return V2Store(session).get_sectors_batch(unique)
 
     def get_index_constituents(self, index_code: str) -> list[str]:
-        """Return an index's members, populating them on first use.
+        """Return an index's members from V2 tables, falling back to seed when empty.
 
-        Backs the curated universe presets (VN30 today). The first call against an
-        empty ``index_constituents`` table asks the failover chain and accepts the
-        built-in snapshot when every provider is unavailable, mirroring
-        :meth:`list_symbols`.
+        Board-level indices (``VNINDEX``, ``HNXINDEX``, ``UPCOMINDEX``) are derived
+        from ``v2_ticker_master.exchange``. Curated indices (``VN30``, ``VN100``)
+        read ``v2_index_membership`` and fall back to :func:`seed_constituents` on
+        an empty writable database.
         """
         code = index_code.strip().upper()
-        with session_scope(self._session_factory) as session:
-            members = SqlConstituentRepository(session).get(code)
-        if not members and not self._read_only:
-            self._sync.ensure_index_constituents(code)
+        board_exchange = _BOARD_INDEX_EXCHANGE.get(code)
+        if board_exchange is not None:
             with session_scope(self._session_factory) as session:
-                members = SqlConstituentRepository(session).get(code)
+                return [
+                    record.ticker
+                    for record in V2Store(session).list_ticker_master(
+                        exchange=board_exchange
+                    )
+                ]
+        with session_scope(self._session_factory) as session:
+            members = V2Store(session).get_membership(code)
+        if not members and not self._read_only:
+            seeded = seed_constituents(code)
+            if seeded:
+                with session_scope(self._session_factory) as session:
+                    store = V2Store(session)
+                    store.replace_membership(
+                        code,
+                        seeded,
+                        as_of=self._today(),
+                        source=SEED_SOURCE,
+                    )
+                    members = store.get_membership(code)
         return members
 
     def provider_status(self) -> list[ProviderStatus]:
@@ -157,32 +223,18 @@ class DataService:
         return self._fallback.statuses()
 
     def data_freshness(self) -> DataFreshness:
-        """Return the latest stored price date, the freshest price source and provider health.
-
-        ``latest_date`` is the freshest stored bar across **both** price stores (V1
-        ``prices_daily`` and V2 ``v2_daily_prices``), and ``primary`` is the provider
-        that owns that freshest bar — the V2 source (``ssi_statistics`` today) when the
-        V2 precompute is current, else the first healthy provider in ``PROVIDER_ORDER``
-        (KBS by default). The badge renders these, so it reports the source the Portfolio
-        page will actually value against.
-        """
+        """Return the latest stored V2 price date, its source, and provider health."""
         with session_scope(self._session_factory) as session:
-            v1_latest = SqlPriceRepository(session).overall_latest_date()
             store = V2Store(session)
-            v2_latest = store.overall_latest_price_date()
+            latest = store.overall_latest_price_date()
             v2_source = store.latest_source()
         statuses = self._fallback.statuses()
         healthy = [status for status in statuses if status.healthy]
-        v2_date = v2_latest if v2_latest is not None else date.min
-        v1_date = v1_latest if v1_latest is not None else date.min
-        latest: date | None
-        primary: str | None
-        if v2_date >= v1_date and v2_latest is not None:
-            latest = v2_latest
-            primary = v2_source or (healthy[0].id if healthy else None)
-        else:
-            latest = v1_latest
-            primary = healthy[0].id if healthy else None
+        primary = (
+            v2_source or (healthy[0].id if healthy else None)
+            if latest is not None
+            else (healthy[0].id if healthy else None)
+        )
         return DataFreshness(
             latest_date=latest,
             primary=primary,
@@ -191,17 +243,9 @@ class DataService:
         )
 
     def overall_latest_price_date(self) -> date | None:
-        """Return the freshest stored price date across V1 and V2, or ``None``.
-
-        ``None`` only when neither store has a single bar. Used by the Portfolio page to
-        compare every holding's latest bar against the global latest session.
-        """
+        """Return the freshest stored V2 price date, or ``None`` when empty."""
         with session_scope(self._session_factory) as session:
-            v1_latest = SqlPriceRepository(session).overall_latest_date()
-            v2_latest = V2Store(session).overall_latest_price_date()
-        return max(
-            (day for day in (v1_latest, v2_latest) if day is not None), default=None
-        )
+            return V2Store(session).overall_latest_price_date()
 
     def get_prices(
         self,
@@ -211,104 +255,31 @@ class DataService:
         end: date | None = None,
         ensure: bool = True,
     ) -> PriceSeries:
-        """Return cached daily prices, backfilling missing history on demand.
+        """Return daily prices from ``v2_daily_prices``, with in-memory provider fallback.
 
-        The stored series is extended backwards when the requested ``start`` is
-        earlier than the earliest stored bar, so a 3Y/5Y/Max window reaches the
-        full available history instead of being capped at the first fetch depth.
+        Never reads from or writes to V1 ``prices_daily``; works identically on
+        read-only snapshots (Cloudflare R2) and writable databases.
         """
-        code = symbol.upper()
-        today = self._today()
-        range_end = end or today
-        range_start = start or (range_end - timedelta(days=self._settings.on_demand_history_days))
-        status = "ok"
-        warnings: list[str] = []
-        if ensure and not self._read_only:
-            # An explicit ``start`` means the caller needs data from that date:
-            # extend the stored history if it begins later. Without ``start`` we
-            # only ensure any data exists (the portfolio/P&L views need the latest
-            # bar, not a specific depth).
-            needs_sync = (
-                not self._covers_since(code, start)
-                if start is not None
-                else not self._has_prices(code)
-            )
-            if needs_sync:
-                result = self._sync.sync_symbol(code, start=start, allow_unknown=False)
-                if not result.ok:
-                    status = "queued"
-                    warnings.append(
-                        "queued for next sync: providers unavailable "
-                        f"({result.message or 'no provider served the data'})"
-                    )
-        return self._read_series(code, range_start, range_end, status, warnings)
-
-    def get_prices_preferring_v2_adjusted(
-        self,
-        symbol: str,
-        *,
-        start: date | None = None,
-        end: date | None = None,
-    ) -> PriceSeries:
-        """Return prices preferring the V2 **adjusted** closes, else the V1 path.
-
-        The V1 provider prices are unadjusted (``adj_close == close``), so the
-        optimizer's returns historically used raw closes. When the V2 precompute has
-        stored an adjusted series for ``symbol`` (``v2_daily_prices.close_adj``), this
-        serves that instead, so corporate actions do not create fake returns. A symbol
-        without V2 data (not precomputed yet) falls back to the V1 series unchanged.
-        The provenance label records the V2 source and basis so the UI can show it.
-        """
-        code = symbol.upper()
+        code = symbol.strip().upper()
         today = self._today()
         range_end = end or today
         range_start = start or (range_end - timedelta(days=self._settings.on_demand_history_days))
         with session_scope(self._session_factory) as session:
-            store = V2Store(session)
-            bars = store.get_prices(code, range_start, range_end)
-        if not bars:
-            # No V2-adjusted data for this ticker; use the normal (V1) path.
-            return self.get_prices(symbol, start=start, end=end, ensure=True)
-        return self._price_series_from_v2(code, bars, today)
-
-    def get_prices_preferring_v2_spot(
-        self,
-        symbol: str,
-        *,
-        start: date | None = None,
-        end: date | None = None,
-        recent_days: int | None = None,
-    ) -> PriceSeries:
-        """Return prices preferring the V2 **spot** (raw) closes, else the V1 path.
-
-        The Portfolio page values a current holding at the latest *spot* market price,
-        not a corporate-action-adjusted close. The V2 precompute stores the raw close
-        (``v2_daily_prices.close_raw``) alongside the adjusted close, so when V2 has a
-        series for ``symbol`` this serves the raw close (``PriceBar.close``) and reports
-        the true V2 source and date. A symbol with no V2 bars yet falls back to the V1
-        series (still backfilling on demand), so an unknown ticker still gets a price.
-        When ``recent_days`` is set (and ``start`` is ``None``), the V2 query reads
-        only that trailing window without triggering a bogus V1 ``_covers_since``
-        backfill on fallback.
-        """
-        code = symbol.upper()
-        today = self._today()
-        range_end = end or today
-        lookback = recent_days if recent_days is not None else self._settings.on_demand_history_days
-        range_start = start or (range_end - timedelta(days=lookback))
-        with session_scope(self._session_factory) as session:
-            store = V2Store(session)
-            bars = store.get_prices(code, range_start, range_end)
-            if not bars and recent_days is not None and start is None:
-                latest = store.latest_price_date(code)
-                if latest is not None:
-                    bars = store.get_prices(
-                        code, latest - timedelta(days=recent_days), latest
-                    )
-        if not bars:
-            # No V2 data for this ticker; use the normal (V1) path.
-            return self.get_prices(symbol, start=start, end=end, ensure=True)
-        return self._price_series_from_v2(code, bars, today)
+            bars = V2Store(session).get_prices(code, range_start, range_end)
+        if bars:
+            return self._price_series_from_v2(code, bars, today)
+        if ensure:
+            return self._fetch_live_fallback_series(code, range_start, range_end, today)
+        return PriceSeries(
+            symbol=code,
+            source=None,
+            stale=False,
+            status="missing",
+            warnings=[
+                f"no cached bars between {range_start.isoformat()} and {range_end.isoformat()}"
+            ],
+            rows=[],
+        )
 
     def get_prices_preferring_v2_spot_batch(
         self,
@@ -318,7 +289,14 @@ class DataService:
         end: date | None = None,
         recent_days: int | None = None,
     ) -> dict[str, PriceSeries]:
-        """Batch variant of :meth:`get_prices_preferring_v2_spot`."""
+        """Return prices preferring V2 **spot** (raw) closes in batch, else live fallback.
+
+        First queries ``v2_daily_prices`` in one batch. Any symbol missing from V2
+        (e.g. illiquid tail tickers skipped by V2 pre-screen) is fetched on demand
+        from the failover provider chain purely in memory with a per-process TTL
+        cache and bounded concurrency/timeout — zero DB writes, safe under
+        ``read_only=True``.
+        """
         codes = list(
             dict.fromkeys(symbol.strip().upper() for symbol in symbols if symbol.strip())
         )
@@ -340,12 +318,17 @@ class DataService:
                                 code, latest - timedelta(days=recent_days), latest
                             )
         result: dict[str, PriceSeries] = {}
+        missing_codes: list[str] = []
         for code in codes:
             bars = bars_by_code.get(code)
             if bars:
                 result[code] = self._price_series_from_v2(code, bars, today)
             else:
-                result[code] = self.get_prices(code, start=start, end=end, ensure=True)
+                missing_codes.append(code)
+        if missing_codes:
+            result.update(
+                self._fetch_live_fallback_batch(missing_codes, range_start, range_end, today)
+            )
         return result
 
     def get_prices_v2(
@@ -523,11 +506,11 @@ class DataService:
         )
         if needs_sync and not self._read_only:
             benchmark = BENCHMARK_BY_CODE.get(code)
-            if benchmark is not None:
-                result = self._sync.sync_benchmark(benchmark, start=start)
-                if not result.ok:
-                    status = "queued"
-                    warnings.append("queued for next sync: providers unavailable")
+            if benchmark is not None and not self._ensure_index_prices(
+                benchmark.code, start=start, today=today
+            ):
+                status = "queued"
+                warnings.append("queued for next sync: providers unavailable")
         with session_scope(self._session_factory) as session:
             indices = SqlIndexRepository(session)
             rows = indices.get_range(code, range_start, range_end)
@@ -545,17 +528,21 @@ class DataService:
         )
 
     def get_quality(self, symbol: str) -> QualityReport:
-        """Run every quality check over the symbol's full stored series."""
-        code = symbol.upper()
+        """Run every quality check over the symbol's stored V2 series (or live fallback)."""
+        code = symbol.strip().upper()
+        today = self._today()
         with session_scope(self._session_factory) as session:
-            info = SqlSymbolRepository(session).get(code)
-            prices = SqlPriceRepository(session)
-            earliest = prices.earliest_date(code)
-            latest = prices.latest_date(code)
-            bars = prices.get_range(code, earliest, latest) if earliest and latest else []
-        exchange = (info.exchange if info is not None else "HOSE") or "HOSE"
+            store = V2Store(session)
+            record = store.get_ticker_master(code)
+            v2_bars = store.get_prices(code)
+        exchange = (record.exchange if record is not None else "HOSE") or "HOSE"
         if exchange == "UNKNOWN":
             exchange = "HOSE"
+        if v2_bars:
+            bars = self._price_series_from_v2(code, v2_bars, today).rows
+        else:
+            range_start = today - timedelta(days=self._settings.on_demand_history_days)
+            bars = self._fetch_live_fallback_series(code, range_start, today, today).rows
         if not bars:
             return QualityReport(
                 symbol=code,
@@ -566,28 +553,200 @@ class DataService:
                     QualityFinding(
                         check="data",
                         severity="error",
-                        message="no price data available; sync the symbol first",
+                        message="no price data available; run V2 precompute or check providers",
                     )
                 ],
             )
         return run_quality_checks(
-            code, bars, exchange=exchange, rules=DEFAULT_MARKET_RULES, as_of=self._today()
+            code, bars, exchange=exchange, rules=DEFAULT_MARKET_RULES, as_of=today
         )
 
     # -- helpers ------------------------------------------------------------
-    def _has_prices(self, code: str) -> bool:
+    def _get_live_cached(self, key: tuple[str, date, date]) -> PriceSeries | None:
+        now = self._monotonic()
+        with self._live_fallback_lock:
+            entry = self._live_fallback_cache.get(key)
+            if entry is None:
+                return None
+            expires_at, series = entry
+            if now >= expires_at:
+                self._live_fallback_cache.pop(key, None)
+                return None
+            return series
+
+    def _put_live_cached(
+        self, key: tuple[str, date, date], series: PriceSeries, *, ttl: float
+    ) -> None:
+        if ttl <= 0.0:
+            return
+        expires_at = self._monotonic() + ttl
+        with self._live_fallback_lock:
+            if len(self._live_fallback_cache) >= _LIVE_FALLBACK_MAX_ENTRIES:
+                now = self._monotonic()
+                expired = [k for k, (exp, _) in self._live_fallback_cache.items() if now >= exp]
+                for k in expired:
+                    self._live_fallback_cache.pop(k, None)
+                if len(self._live_fallback_cache) >= _LIVE_FALLBACK_MAX_ENTRIES:
+                    oldest = min(
+                        self._live_fallback_cache,
+                        key=lambda k: self._live_fallback_cache[k][0],
+                    )
+                    self._live_fallback_cache.pop(oldest, None)
+            self._live_fallback_cache[key] = (expires_at, series)
+
+    def _fetch_live_fallback_series(
+        self, code: str, start: date, end: date, today: date
+    ) -> PriceSeries:
+        """Fetch daily bars from the live failover chain purely in memory (with TTL cache)."""
+        key = (code, start, end)
+        cached = self._get_live_cached(key)
+        if cached is not None:
+            return cached
+        try:
+            outcome = self._fallback.get_daily_prices(code, start, end)
+        except (AllProvidersFailedError, DataError) as exc:
+            series = PriceSeries(
+                symbol=code,
+                source=None,
+                stale=False,
+                status="missing",
+                warnings=[f"live provider fallback unavailable for {code}: {exc}"],
+                rows=[],
+            )
+            self._put_live_cached(
+                key,
+                series,
+                ttl=min(self._live_fallback_ttl_seconds, _LIVE_FALLBACK_ERROR_TTL_SECONDS),
+            )
+            return series
+        rows = sorted(
+            (bar for bar in outcome.value if start <= bar.date <= end),
+            key=lambda bar: bar.date,
+        )
+        warnings: list[str] = []
+        if not rows:
+            series = PriceSeries(
+                symbol=code,
+                source=outcome.provider,
+                stale=False,
+                status="missing",
+                warnings=[
+                    f"no live bars for {code} between {start.isoformat()} and {end.isoformat()}"
+                ],
+                rows=[],
+            )
+        else:
+            stale = self._is_stale(rows[-1].date, today)
+            if stale:
+                warnings.append(
+                    "data may be stale: latest bar is older than the last trading day"
+                )
+            series = PriceSeries(
+                symbol=code,
+                source=rows[-1].source or outcome.provider,
+                stale=stale,
+                status="ok",
+                warnings=warnings,
+                rows=rows,
+            )
+        self._put_live_cached(key, series, ttl=self._live_fallback_ttl_seconds)
+        return series
+
+    def _fetch_live_fallback_batch(
+        self, codes: Sequence[str], start: date, end: date, today: date
+    ) -> dict[str, PriceSeries]:
+        """Fetch missing symbols from live providers with bounded concurrency and timeout."""
+        result: dict[str, PriceSeries] = {}
+        uncached: list[str] = []
+        for code in codes:
+            cached = self._get_live_cached((code, start, end))
+            if cached is not None:
+                result[code] = cached
+            else:
+                uncached.append(code)
+        if not uncached:
+            return result
+        if len(uncached) == 1:
+            code = uncached[0]
+            result[code] = self._fetch_live_fallback_series(code, start, end, today)
+            return result
+
+        workers = min(_LIVE_FALLBACK_MAX_WORKERS, len(uncached))
+        deadline = self._monotonic() + self._live_fallback_timeout_seconds
+        executor = ThreadPoolExecutor(max_workers=workers)
+        future_to_code: dict[Future[PriceSeries], str] = {
+            executor.submit(self._fetch_live_fallback_series, code, start, end, today): code
+            for code in uncached
+        }
+        try:
+            pending: set[Future[PriceSeries]] = set(future_to_code)
+            while pending:
+                remaining = deadline - self._monotonic()
+                if remaining <= 0.0:
+                    break
+                done, pending = wait(pending, timeout=remaining, return_when=FIRST_COMPLETED)
+                if not done:
+                    break
+                for future in done:
+                    code = future_to_code[future]
+                    try:
+                        result[code] = future.result()
+                    except Exception as exc:  # pragma: no cover - defensive guard
+                        result[code] = PriceSeries(
+                            symbol=code,
+                            source=None,
+                            stale=False,
+                            status="missing",
+                            warnings=[f"live provider fallback failed for {code}: {exc}"],
+                            rows=[],
+                        )
+            for future in pending:
+                code = future_to_code[future]
+                future.cancel()
+                result[code] = PriceSeries(
+                    symbol=code,
+                    source=None,
+                    stale=False,
+                    status="missing",
+                    warnings=[f"live provider fallback timed out for {code}"],
+                    rows=[],
+                )
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)
+        return result
+
+    def _ensure_index_prices(
+        self, index_code: str, *, start: date | None, today: date
+    ) -> bool:
+        """Fetch and store missing bars for ``index_code`` in ``indices_daily``."""
         with session_scope(self._session_factory) as session:
-            return SqlPriceRepository(session).count(code) > 0
+            indices = SqlIndexRepository(session)
+            earliest = indices.earliest_date(index_code)
+            latest = indices.latest_date(index_code)
+        default_start = today - timedelta(days=self._settings.on_demand_history_days)
+        if earliest is None or latest is None:
+            fetch_start = start or default_start
+            fetch_end = today
+        elif start is not None and start < earliest:
+            fetch_start = start
+            fetch_end = today
+        else:
+            fetch_start = latest + timedelta(days=1)
+            fetch_end = today
+        if fetch_start > fetch_end:
+            return True
+        try:
+            outcome = self._fallback.get_index_daily(index_code, fetch_start, fetch_end)
+        except (AllProvidersFailedError, DataError):
+            return False
+        if outcome.value:
+            with session_scope(self._session_factory) as session:
+                SqlIndexRepository(session).upsert_many(index_code, outcome.value)
+        return True
 
     def _has_index(self, code: str) -> bool:
         with session_scope(self._session_factory) as session:
             return SqlIndexRepository(session).count(code) > 0
-
-    def _covers_since(self, code: str, start: date) -> bool:
-        """Return ``True`` when stored prices already begin on or before ``start``."""
-        with session_scope(self._session_factory) as session:
-            earliest = SqlPriceRepository(session).earliest_date(code)
-        return earliest is not None and earliest <= start
 
     def _index_covers_since(self, code: str, start: date) -> bool:
         """Return ``True`` when stored index bars already begin on or before ``start``."""
@@ -604,31 +763,3 @@ class DataService:
             return False
         missing = trading_days_between(latest + timedelta(days=1), last_open, holidays)
         return len(missing) > self._settings.stale_tolerance_days
-
-    def _read_series(
-        self,
-        code: str,
-        start: date,
-        end: date,
-        status: str,
-        warnings: list[str],
-    ) -> PriceSeries:
-        with session_scope(self._session_factory) as session:
-            prices = SqlPriceRepository(session)
-            rows: list[PriceBar] = prices.get_range(code, start, end)
-            latest = prices.latest_date(code)
-        stale = self._is_stale(latest, self._today())
-        if stale:
-            warnings.append("data may be stale: latest bar is older than the last trading day")
-        if not rows and status == "ok":
-            warnings.append(
-                f"no cached bars between {start.isoformat()} and {end.isoformat()}"
-            )
-        return PriceSeries(
-            symbol=code,
-            source=rows[-1].source if rows else None,
-            stale=stale,
-            status=status,
-            warnings=warnings,
-            rows=rows,
-        )

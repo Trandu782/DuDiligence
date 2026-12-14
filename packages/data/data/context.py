@@ -26,7 +26,6 @@ from data.http import HttpClient, HttpxHttpClient
 from data.registry import build_provider, data_providers
 from data.service import DataService
 from data.settings import DataSettings, get_settings
-from data.sync import SyncService
 
 _active_backend_var: ContextVar[str | None] = ContextVar("vnopt_db_backend", default=None)
 
@@ -95,15 +94,8 @@ class DataContext:
         self.fallback = FallbackProvider(
             self.providers, settings=settings, order=provider_ids, today_provider=today_provider
         )
-        self.sync = SyncService(
-            session_factory=self.session_factory,
-            fallback=self.fallback,
-            settings=settings,
-            today_provider=today_provider,
-        )
         self.service = DataService(
             session_factory=self.session_factory,
-            sync_service=self.sync,
             fallback=self.fallback,
             settings=settings,
             today_provider=today_provider,

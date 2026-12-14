@@ -110,8 +110,8 @@ from data.v2.schemas import (
 from data.v2.store import V2Store
 from data.v2.universe import UniverseBuild, build_universe, validate_vn30_subset
 
-#: Benchmarks maintained by the V2 pipeline (VCI index bars; V1 keeps its own list).
-V2_BENCHMARKS: tuple[str, ...] = ("VNINDEX", "VN30", "VN100")
+#: Benchmarks maintained by the V2 pipeline (VCI index bars; covers all Risk options).
+V2_BENCHMARKS: tuple[str, ...] = ("VNINDEX", "VN30", "VN100", "HNXINDEX", "UPCOMINDEX")
 
 #: Cap on the number of individual ratio findings the job logs per run; the rest
 #: are summarised in one line. ``scripts/verify_v2_ratios.py`` prints the full set.

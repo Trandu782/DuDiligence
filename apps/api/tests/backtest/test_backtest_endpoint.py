@@ -14,10 +14,11 @@ from app.api.v1.backtest.routes import clear_backtest_benchmark_cache
 from app.main import create_app
 from data.context import DataContext
 from data.db.base import create_all, session_scope
-from data.db.repositories import SqlIndexRepository, SqlSymbolRepository
-from data.models import PriceBar, SymbolInfo
+from data.db.repositories import SqlIndexRepository
+from data.models import PriceBar
 from data.offline import StaticHttpClient
 from data.settings import get_settings
+from data.v2.precompute_schemas import TickerRecord
 from data.v2.schemas import AdjustedOHLCV
 from data.v2.store import V2Store
 
@@ -78,22 +79,31 @@ def client(tmp_path, monkeypatch) -> Iterator[TestClient]:
     create_all(context.engine)
     data_pkg.set_context(context)
     with session_scope(context.session_factory) as session:
-        symbols = SqlSymbolRepository(session)
         indices = SqlIndexRepository(session)
         store = V2Store(session)
+        tickers: list[TickerRecord] = []
         for code, exchange, base, phase in (
             ("AAA", "HOSE", 50_000.0, 0.0),
             ("BBB", "HOSE", 30_000.0, 2.0),
             ("CCC", "HOSE", 70_000.0, 4.0),
             ("ZZZ", "HNX", 20_000.0, 1.0),
         ):
-            symbols.upsert(SymbolInfo(code=code, exchange=exchange, type="stock", source="test"))
+            tickers.append(
+                TickerRecord(
+                    ticker=code,
+                    exchange=exchange,
+                    security_type="stock",
+                    source="test",
+                    data_as_of=TODAY,
+                )
+            )
             store.upsert_prices(
                 code,
                 _v2_bars(START, 260, base=base, phase=phase),
                 price_adjustment_basis="ssi_adjusted",
                 data_as_of=TODAY,
             )
+        store.upsert_ticker_master(tickers)
         # Only AAA, BBB, CCC belong to VN100; ZZZ is excluded
         store.replace_membership("VN100", ["AAA", "BBB", "CCC"], as_of=TODAY, source="test")
         indices.upsert_many("VNINDEX", _index_bars(START, 260))
@@ -309,8 +319,16 @@ def test_block_bootstrap_custom_label_and_validation(client: TestClient) -> None
 
     # Missing DB price bars for a known symbol should fail loudly with 422
     with session_scope(data_pkg.get_context().session_factory) as session:
-        SqlSymbolRepository(session).upsert(
-            SymbolInfo(code="EMPTY", exchange="HOSE", type="stock", source="test")
+        V2Store(session).upsert_ticker_master(
+            [
+                TickerRecord(
+                    ticker="EMPTY",
+                    exchange="HOSE",
+                    security_type="stock",
+                    source="test",
+                    data_as_of=TODAY,
+                )
+            ]
         )
     missing_bars_res = client.post(
         "/api/v1/backtest",

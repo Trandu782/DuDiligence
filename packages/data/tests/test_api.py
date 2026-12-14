@@ -12,21 +12,18 @@ from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
-from support import load_fixture, make_bar
+from support import load_fixture
 
 import data as data_pkg
 from app.main import create_app
 from data.context import DataContext
 from data.db.base import create_all, session_scope
-from data.db.repositories import (
-    SqlConstituentRepository,
-    SqlPriceRepository,
-    SqlSymbolRepository,
-)
-from data.models import SymbolInfo
 from data.offline import StaticHttpClient
 from data.seed import seed_symbols
 from data.settings import get_settings
+from data.v2.precompute_schemas import TickerRecord
+from data.v2.schemas import AdjustedOHLCV
+from data.v2.store import V2Store
 
 TOKEN = "test-token"
 TODAY = date(2024, 1, 8)
@@ -58,22 +55,27 @@ def client(tmp_path, monkeypatch) -> Iterator[TestClient]:
 
 
 def test_protected_endpoints_require_token(client: TestClient) -> None:
-    assert client.post("/api/v1/data/refresh").status_code == 401
     assert client.get("/api/v1/data/probe").status_code == 401
+    # Legacy V1 write endpoints are removed in PR #2.
+    assert client.post("/api/v1/data/refresh").status_code == 404
+    assert client.post("/api/v1/data/backfill", json={"symbols": ["VNM"]}).status_code == 404
 
 
-def test_refresh_and_read_through_api(client: TestClient) -> None:
-    refresh = client.post("/api/v1/data/refresh", headers=_auth())
-    assert refresh.status_code == 200
-    body = refresh.json()
-    assert body["done"] is True
-    assert body["processed"] == 4  # four benchmarks, no symbols yet
-
+def test_read_through_api(client: TestClient) -> None:
     with session_scope(data_pkg.get_context().session_factory) as session:
-        SqlSymbolRepository(session).upsert(
-            SymbolInfo(code="VNM", exchange="HOSE", type="stock", source="test")
+        V2Store(session).upsert_ticker_master(
+            [
+                TickerRecord(
+                    ticker="VNM",
+                    exchange="HOSE",
+                    security_type="stock",
+                    source="test",
+                    data_as_of=TODAY,
+                )
+            ]
         )
 
+    # V2 miss falls back to live provider purely in memory (zero prices_daily writes).
     prices = client.get("/api/v1/prices/VNM")
     assert prices.status_code == 200
     payload = prices.json()
@@ -118,15 +120,44 @@ def test_cached_data_served_with_stale_warning_when_providers_down(
     context = DataContext(get_settings(), http=StaticHttpClient({}), today_provider=lambda: TODAY)
     create_all(context.engine)
     with session_scope(context.session_factory) as session:
-        SqlSymbolRepository(session).upsert(
-            SymbolInfo(code="VNM", exchange="HOSE", source="tcbs")
+        store = V2Store(session)
+        store.upsert_ticker_master(
+            [
+                TickerRecord(
+                    ticker="VNM",
+                    exchange="HOSE",
+                    security_type="stock",
+                    source="ssi_statistics",
+                    data_as_of=TODAY,
+                )
+            ]
         )
-        SqlPriceRepository(session).upsert_many(
+        store.upsert_prices(
             "VNM",
             [
-                make_bar(date(2023, 6, 1), 50.0, source="tcbs"),
-                make_bar(date(2023, 6, 2), 51.0, source="tcbs"),
+                AdjustedOHLCV(
+                    date=date(2023, 6, 1),
+                    open=50.0,
+                    high=50.0,
+                    low=50.0,
+                    close=50.0,
+                    close_raw=50.0,
+                    volume=1000,
+                    source="ssi_statistics",
+                ),
+                AdjustedOHLCV(
+                    date=date(2023, 6, 2),
+                    open=51.0,
+                    high=51.0,
+                    low=51.0,
+                    close=51.0,
+                    close_raw=51.0,
+                    volume=1000,
+                    source="ssi_statistics",
+                ),
             ],
+            price_adjustment_basis="ssi_adjusted",
+            data_as_of=TODAY,
         )
     data_pkg.set_context(context)
 
@@ -138,7 +169,7 @@ def test_cached_data_served_with_stale_warning_when_providers_down(
     assert any("stale" in warning.lower() for warning in body["warnings"])
 
 
-def test_unknown_symbol_with_all_providers_down_is_queued(
+def test_unknown_symbol_with_all_providers_down_is_missing(
     client: TestClient, tmp_path, monkeypatch
 ) -> None:
     monkeypatch.setenv("VNOPT_DATABASE_URL", f"sqlite:///{tmp_path / 'api2.db'}")
@@ -150,9 +181,9 @@ def test_unknown_symbol_with_all_providers_down_is_queued(
     response = client.get("/api/v1/prices/XYZ")
     assert response.status_code == 200
     body = response.json()
-    assert body["status"] == "queued"
+    assert body["status"] == "missing"
     assert body["rows"] == []
-    assert any("queued for next sync" in warning for warning in body["warnings"])
+    assert body["warnings"]
 
 
 def test_symbols_endpoint_seeds_reference_data_when_offline(
@@ -172,4 +203,4 @@ def test_symbols_endpoint_seeds_reference_data_when_offline(
     assert {symbol["source"] for symbol in body["symbols"]} == {"seed"}
 
     with session_scope(context.session_factory) as session:
-        assert "VNM" in SqlConstituentRepository(session).get("VN30")
+        assert V2Store(session).count_ticker_master() == len(seed_symbols())

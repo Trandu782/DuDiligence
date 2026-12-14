@@ -1,4 +1,4 @@
-"""Built-in reference seed and its last-resort fallback wiring."""
+"""Built-in reference seed and its offline cold-start fallback wiring."""
 
 from __future__ import annotations
 
@@ -7,21 +7,16 @@ from datetime import UTC, date, datetime
 
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
-from support import FakeProvider, make_bar
+from support import FakeProvider
 
 from data.db.base import create_all, create_engine_for, create_session_factory, session_scope
-from data.db.repositories import (
-    SqlConstituentRepository,
-    SqlIndexRepository,
-    SqlSymbolRepository,
-)
 from data.errors import NetworkError
 from data.fallback import FallbackProvider
-from data.models import SymbolInfo
 from data.seed import SEED_SOURCE, seed_constituents, seed_symbols
 from data.service import DataService
 from data.settings import DataSettings
-from data.sync import SyncService
+from data.v2.precompute_schemas import TickerRecord
+from data.v2.store import V2Store
 
 TODAY = date(2024, 1, 8)
 
@@ -47,9 +42,7 @@ def factory(tmp_path) -> Iterator[sessionmaker[Session]]:
     engine.dispose()
 
 
-def _chain(
-    factory: sessionmaker[Session], providers: list[FakeProvider]
-) -> tuple[FallbackProvider, SyncService]:
+def _service(factory: sessionmaker[Session], providers: list[FakeProvider]) -> DataService:
     settings = _settings()
     fallback = FallbackProvider(
         providers,
@@ -59,13 +52,12 @@ def _chain(
         sleeper=lambda _seconds: None,
         today_provider=lambda: TODAY,
     )
-    sync = SyncService(
+    return DataService(
         session_factory=factory,
         fallback=fallback,
         settings=settings,
         today_provider=lambda: TODAY,
     )
-    return fallback, sync
 
 
 def _failing_provider() -> FakeProvider:
@@ -87,110 +79,28 @@ def test_seed_snapshot_is_unique_and_covers_vn30() -> None:
     assert seed_constituents("VNINDEX") == []
 
 
-def test_sync_reference_data_falls_back_to_seed(factory: sessionmaker[Session]) -> None:
-    _fallback, sync = _chain(factory, [_failing_provider()])
-    result = sync.sync_reference_data()
-
-    assert result.used_seed is True
-    assert result.symbol_source == SEED_SOURCE
-    assert result.symbols == len(seed_symbols())
-    assert result.constituents == {"VN30": 30}
-    assert result.constituent_sources["VN30"] == SEED_SOURCE
-
+def test_seed_never_overwrites_existing_v2_data(factory: sessionmaker[Session]) -> None:
     with session_scope(factory) as session:
-        stored = SqlSymbolRepository(session).list()
-        assert len(stored) == len(seed_symbols())
-        assert {info.source for info in stored} == {SEED_SOURCE}
-        assert SqlConstituentRepository(session).get("VN30") == sorted(
-            seed_constituents("VN30")
+        store = V2Store(session)
+        store.upsert_ticker_master(
+            [
+                TickerRecord(
+                    ticker="XYZ",
+                    exchange="HOSE",
+                    source="ssi_statistics",
+                    data_as_of=TODAY,
+                )
+            ]
         )
+        store.replace_membership("VN30", ["XYZ"], as_of=TODAY, source="kbs")
 
-
-def test_sync_reference_data_prefers_live_provider(factory: sessionmaker[Session]) -> None:
-    provider = FakeProvider("a")
-    provider.constituents = ["VNM", "FPT"]
-    _fallback, sync = _chain(factory, [provider])
-    result = sync.sync_reference_data()
-
-    assert result.used_seed is False
-    assert result.symbol_source == "a"
-    assert result.symbols == 1
-    assert result.constituents == {
-        "VNINDEX": 2,
-        "VN30": 2,
-        "HNXINDEX": 2,
-        "UPCOMINDEX": 2,
-    }
-
-    with session_scope(factory) as session:
-        stored = SqlSymbolRepository(session).list()
-        assert [info.code for info in stored] == ["VNM"]
-        assert stored[0].source == "a"
-
-
-def test_sync_reference_data_never_overwrites_existing_rows(
-    factory: sessionmaker[Session],
-) -> None:
-    with session_scope(factory) as session:
-        SqlSymbolRepository(session).upsert(
-            SymbolInfo(code="XYZ", exchange="HOSE", source="manual")
-        )
-        SqlConstituentRepository(session).replace("VN30", ["XYZ"], "manual")
-
-    _fallback, sync = _chain(factory, [_failing_provider()])
-    result = sync.sync_reference_data()
-
-    assert result.used_seed is False
-    assert result.symbols == 0
-    assert result.constituents == {}
-    with session_scope(factory) as session:
-        assert SqlSymbolRepository(session).count() == 1
-        assert SqlConstituentRepository(session).get("VN30") == ["XYZ"]
-
-
-def test_sync_benchmark_seeds_vn30_when_providers_fail(
-    factory: sessionmaker[Session],
-) -> None:
-    _fallback, sync = _chain(factory, [_failing_provider()])
-    results = sync.sync_benchmarks()
-
-    assert all(not result.ok for result in results)
-    assert any("seeded" in warning for result in results for warning in result.warnings)
-    with session_scope(factory) as session:
-        assert SqlConstituentRepository(session).get("VN30") == sorted(
-            seed_constituents("VN30")
-        )
-
-
-def test_sync_benchmark_seeds_vn30_even_when_prices_are_current(
-    factory: sessionmaker[Session],
-) -> None:
-    with session_scope(factory) as session:
-        SqlIndexRepository(session).upsert_many(
-            "VN30", [make_bar(TODAY, 1000.0, source="manual")]
-        )
-
-    _fallback, sync = _chain(factory, [_failing_provider()])
-    results = sync.sync_benchmarks()
-
-    vn30 = next(result for result in results if result.symbol == "VN30")
-    assert vn30.ok and vn30.status == "up_to_date"
-    assert any("seeded" in warning for warning in vn30.warnings)
-    with session_scope(factory) as session:
-        assert SqlConstituentRepository(session).get("VN30") == sorted(
-            seed_constituents("VN30")
-        )
+    service = _service(factory, [_failing_provider()])
+    assert [s.code for s in service.list_symbols()] == ["XYZ"]
+    assert service.get_index_constituents("VN30") == ["XYZ"]
 
 
 def test_data_service_list_symbols_seeds_offline(factory: sessionmaker[Session]) -> None:
-    fallback, sync = _chain(factory, [_failing_provider()])
-    service = DataService(
-        session_factory=factory,
-        sync_service=sync,
-        fallback=fallback,
-        settings=_settings(),
-        today_provider=lambda: TODAY,
-    )
+    service = _service(factory, [_failing_provider()])
 
     symbols = service.list_symbols()
     assert len(symbols) == len(seed_symbols())

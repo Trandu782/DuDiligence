@@ -148,21 +148,20 @@ guide and ADR 0002 for the rationale.
 - **Providers** (`data/providers/`): KBS (primary), VCI, DNSE, TCBS and SSI iBoard, each one
   file implementing the `DataProvider` protocol and registered in `data.registry`.
   All are unofficial and return raw (unadjusted) prices.
-- **Reference data** (`data/seed.py`): a small stock/VN30 snapshot written by
-  `SyncService.sync_reference_data()` only when every provider fails
-  `list_symbols`/`get_index_constituents` on an empty table, so ticker search and
-  the Optimize page's "Start from VN30" button work offline or on restricted
-  networks.
+- **Reference data** (`data/seed.py`): a small stock/VN30 snapshot seeded into
+  `v2_ticker_master` / `v2_index_membership` only on an empty writable DB, so
+  ticker search and the Optimize page's "Start from VN30" button work offline.
 - **Failover chain** (`data/fallback.py`): tries providers in `PROVIDER_ORDER`
   (settings, default `kbs,vci,dnse,tcbs,ssi_iboard`), retries with backoff, validates each
   response, detects stale data, skips a repeatedly failing provider for a cooldown
-  (circuit breaker) and never splices two providers into one series.
-- **Persistence** (`data/db/`): SQLAlchemy 2 models behind repository interfaces,
-  with an Alembic migration; SQLite locally, Postgres in production via
-  `DATABASE_URL`.
-- **Sync** (`data/sync.py`, `data/jobs/sync.py`): incremental, idempotent; driven
-  by `python -m data.jobs.sync` or the protected `POST /api/v1/data/refresh`
-  endpoint, which Vercel Cron calls after the Vietnam close.
+  (circuit breaker), and backs the in-memory live fallback for illiquid tail tickers
+  missing from `v2_daily_prices`.
+- **Persistence** (`data/db/`, `data/v2/store.py`): SQLAlchemy 2 models + Alembic
+  migrations (`indices_daily` + 12 `v2_*` tables); SQLite/Cloudflare R2 snapshot or
+  Postgres via `DATABASE_URL`.
+- **Precompute** (`data/v2/precompute.py`, `data/v2/jobs/precompute.py`): scheduled
+  via GitHub Actions (`.github/workflows/precompute_v2.yml`) to populate V2 tables
+  and `indices_daily` and publish the R2 SQLite snapshot.
 - **Quality checks** (`data/quality.py`): a registry of checks producing a
   `QualityReport` per symbol.
 
@@ -202,18 +201,16 @@ POST /api/v1/rebalance              ->  order list, positions, costs, turnover, 
 GET  /api/v1/optimize/options       ->  optimizer catalogue + frontier defaults
 POST /api/v1/optimize/frontier      ->  cloud, exact frontier and marked points (lots, residual cash)
 POST /api/v1/optimize               ->  single-shot weights, integer lots, statistics, assumptions
-GET  /api/v1/symbols?exchange=      ->  stored symbols
-GET  /api/v1/prices/{symbol}        ->  daily prices (on-demand backfill)
-GET  /api/v1/data/index/{code}      ->  benchmark daily prices
-POST /api/v1/data/backfill          ->  per-symbol on-demand backfill
+GET  /api/v1/symbols?exchange=      ->  stored symbols (v2_ticker_master)
+GET  /api/v1/prices/{symbol}        ->  daily prices (v2_daily_prices + live fallback)
+GET  /api/v1/data/index/{code}      ->  benchmark daily prices (indices_daily)
 GET  /api/v1/universe/options       ->  universe filter catalogue + presets
 POST /api/v1/universe/build         ->  aligned universe (+ dropped reasons)
-GET  /api/v1/universe/presets/{id}  ->  index preset constituents
+GET  /api/v1/universe/presets/{id}  ->  index preset constituents (v2_index_membership)
 GET  /api/v1/data/quality/{symbol}  ->  QualityReport
 GET  /api/v1/data/providers/status  ->  provider health + failover state
-GET  /api/v1/data/freshness         ->  latest price date + freshest source (V1/V2)
+GET  /api/v1/data/freshness         ->  latest V2 price date + source
 GET  /api/v1/data/probe             ->  (protected) provider probe
-POST /api/v1/data/refresh           ->  (protected) incremental sync batch
 ```
 
 The compute `POST` routes (`risk`, `risk/compare`, `pnl/evaluate`, `rebalance`,

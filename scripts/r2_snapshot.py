@@ -161,7 +161,6 @@ def _detect_data_as_of(db_path: Path) -> date | None:
         for query in (
             "SELECT MAX(date) FROM v2_daily_prices",
             "SELECT MAX(data_as_of) FROM v2_ticker_master",
-            "SELECT MAX(date) FROM prices_daily",
         ):
             try:
                 val = conn.execute(query).fetchone()

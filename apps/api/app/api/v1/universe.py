@@ -454,35 +454,6 @@ def _load_symbol_series_batch(
     return series, sources
 
 
-def _load_symbol_series(
-    service: DataService, code: str, start: date, end: date
-) -> SymbolSeries:
-    """Load one symbol's V2 series and derive its authoritative/staleness flags."""
-    info = service.get_symbol(code)
-    exchange = normalize_exchange(info.exchange) if info and info.exchange else "HOSE"
-    price_series = service.get_prices_v2(code, start=start, end=end)
-    bars = tuple(
-        DailyBar(
-            date=row.date,
-            close=row.close,
-            adj_close=row.adj_close,
-            volume=row.volume,
-            value=row.value,
-        )
-        for row in price_series.rows
-        if start <= row.date <= end
-    )
-    security_type = (info.type or "").strip().lower() if info is not None else ""
-    return SymbolSeries(
-        code=code,
-        exchange=exchange,
-        bars=bars,
-        suspended=security_type in _SUSPENDED_TYPES,
-        delisted=security_type in _DELISTED_TYPES,
-        stale=_has_stale_bars(price_series.rows, end),
-    )
-
-
 def _has_stale_bars(rows: list[PriceBar], end: date) -> bool:
     """Flag a symbol whose latest bar trails the range end (stale, not suspended).
 

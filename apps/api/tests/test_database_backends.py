@@ -15,8 +15,6 @@ from app.main import create_app
 from data.context import DataContext, get_registry, reset_registry
 from data.db.base import create_all, session_scope
 from data.db.models import IndexDaily, V2DailyPrice, V2TickerMaster
-from data.db.repositories import SqlSymbolRepository
-from data.models import SymbolInfo
 from data.offline import StaticHttpClient
 from data.settings import DataSettings, get_settings
 
@@ -36,9 +34,6 @@ def _seed_backend_db(
     )
     create_all(ctx.engine)
     with session_scope(ctx.session_factory) as session:
-        SqlSymbolRepository(session).upsert(
-            SymbolInfo(code=ticker, exchange="HOSE", type="stock", source="test")
-        )
         session.add(
             V2TickerMaster(
                 ticker=ticker,
@@ -172,27 +167,17 @@ def test_unknown_backend_header_returns_400(dual_client: TestClient) -> None:
     assert "mystery_db" in resp.json()["detail"]
 
 
-def test_read_only_backend_rejects_refresh_and_backfill_with_503(
+def test_legacy_v1_write_endpoints_removed(
     dual_client: TestClient,
 ) -> None:
     headers = {"Authorization": f"Bearer {STRONG_TOKEN}"}
-    r1 = dual_client.post("/api/v1/data/refresh", headers=headers)
-    assert r1.status_code == 503
-    assert "read-only" in r1.json()["detail"]
-
-    r2 = dual_client.post(
-        "/api/v1/data/backfill", headers=headers, json={"symbols": ["VNM"]}
+    assert dual_client.post("/api/v1/data/refresh", headers=headers).status_code == 404
+    assert (
+        dual_client.post(
+            "/api/v1/data/backfill", headers=headers, json={"symbols": ["VNM"]}
+        ).status_code
+        == 404
     )
-    assert r2.status_code == 503
-    assert "read-only" in r2.json()["detail"]
-
-    # Explicit supabase backend is writable and succeeds
-    r3 = dual_client.post(
-        "/api/v1/data/backfill",
-        headers={**headers, "X-Database-Backend": "supabase"},
-        json={"symbols": []},
-    )
-    assert r3.status_code == 200
 
 
 def test_backtest_benchmark_cache_isolated_across_backends(

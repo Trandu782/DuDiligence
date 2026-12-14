@@ -18,10 +18,9 @@ import data as data_pkg
 from app.main import create_app
 from data.context import DataContext
 from data.db.base import create_all, session_scope
-from data.db.repositories import SqlSymbolRepository
-from data.models import SymbolInfo
 from data.offline import StaticHttpClient
 from data.settings import get_settings
+from data.v2.precompute_schemas import TickerRecord
 from data.v2.schemas import AdjustedOHLCV, SectorMap
 from data.v2.store import V2Store
 
@@ -64,16 +63,25 @@ def client(tmp_path, monkeypatch) -> Iterator[TestClient]:
     create_all(context.engine)
     data_pkg.set_context(context)
     with session_scope(context.session_factory) as session:
-        symbols = SqlSymbolRepository(session)
         store = V2Store(session)
-        for code, base, phase in (
+        seed = (
             ("AAA", 50_000.0, 0.0),
             ("BBB", 30_000.0, 2.0),
             ("CCC", 70_000.0, 4.0),
-        ):
-            symbols.upsert(
-                SymbolInfo(code=code, exchange="HOSE", type="stock", source="test")
-            )
+        )
+        store.upsert_ticker_master(
+            [
+                TickerRecord(
+                    ticker=code,
+                    exchange="HOSE",
+                    security_type="stock",
+                    source="test",
+                    data_as_of=TODAY,
+                )
+                for code, _, _ in seed
+            ]
+        )
+        for code, base, phase in seed:
             store.upsert_prices(
                 code,
                 _v2_bars(START, 260, base=base, phase=phase),
@@ -387,18 +395,27 @@ def _seed_sector_universe() -> None:
     """
     context = data_pkg.get_context()
     with session_scope(context.session_factory) as session:
-        symbols = SqlSymbolRepository(session)
         store = V2Store(session)
-        for code, base, phase in (
+        seed = (
             ("DCM", 20_000.0, 0.0),
             ("NVB", 12_000.0, 2.0),
             ("LPB", 18_000.0, 4.0),
             ("MSR", 25_000.0, 6.0),
             ("MBB", 22_000.0, 8.0),
-        ):
-            symbols.upsert(
-                SymbolInfo(code=code, exchange="HOSE", type="stock", source="test")
-            )
+        )
+        store.upsert_ticker_master(
+            [
+                TickerRecord(
+                    ticker=code,
+                    exchange="HOSE",
+                    security_type="stock",
+                    source="test",
+                    data_as_of=TODAY,
+                )
+                for code, _, _ in seed
+            ]
+        )
+        for code, base, phase in seed:
             store.upsert_prices(
                 code,
                 _v2_bars(START, 260, base=base, phase=phase),
