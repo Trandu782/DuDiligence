@@ -22,6 +22,7 @@ class SymbolMeta:
     symbol: str
     exchange: str
     sector: str | None = None
+    company_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,7 @@ class UniverseSymbolSet:
                 symbol=sym,
                 exchange=meta.exchange.strip().upper() or "HOSE",
                 sector=meta.sector.strip() if meta.sector else None,
+                company_name=meta.company_name.strip() if meta.company_name else None,
             )
         ordered_symbols = tuple(sorted(deduped.keys()))
         exchanges = frozenset(m.exchange for m in deduped.values() if m.exchange)
@@ -61,17 +63,24 @@ class UniverseSymbolSet:
 
 
 def load_universe_symbol_set(session_factory: sessionmaker[Session]) -> UniverseSymbolSet:
-    """Load the active universe tickers, exchanges, and sectors once from V2 tables."""
+    """Load the active universe tickers, exchanges, sectors, and names once from V2 tables."""
     snapshot = load_universe_snapshot(
         session_factory,
         include_price_bases=False,
         include_history_starts=False,
     )
+    name_by_ticker = {
+        record.ticker.strip().upper(): (
+            record.name.strip() if record.name and record.name.strip() else None
+        )
+        for record in snapshot.master
+    }
     metas = [
         SymbolMeta(
             symbol=row.ticker,
             exchange=row.exchange,
             sector=row.sector,
+            company_name=name_by_ticker.get(row.ticker.strip().upper()),
         )
         for row in snapshot.rows
     ]

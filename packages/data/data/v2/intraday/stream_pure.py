@@ -143,6 +143,7 @@ def build_intraday_quote(
     *,
     exchange: str,
     sector: str | None,
+    company_name: str | None = None,
     now_ict: datetime,
     is_provisional: bool,
 ) -> IntradayQuote:
@@ -168,6 +169,7 @@ def build_intraday_quote(
         symbol=raw.symbol.strip().upper(),
         exchange=exchange,
         sector=sector,
+        company_name=company_name,
         ref_price=raw.ref_price,
         ceiling_price=raw.ceiling_price,
         floor_price=raw.floor_price,
@@ -279,10 +281,12 @@ def reduce_snapshot(
             continue
         exchange = meta.exchange if meta is not None else "HOSE"
         sector = meta.sector if meta is not None else None
+        company_name = meta.company_name if meta is not None else None
         merged[sym] = build_intraday_quote(
             raw,
             exchange=exchange,
             sector=sector,
+            company_name=company_name,
             now_ict=moment,
             is_provisional=provisional,
         )

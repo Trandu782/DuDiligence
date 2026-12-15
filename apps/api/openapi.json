@@ -3397,6 +3397,17 @@
             "title": "Change Pct",
             "type": "number"
           },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
           "effective_price": {
             "title": "Effective Price",
             "type": "number"
@@ -7212,6 +7223,11 @@
           "metrics": {
             "$ref": "#/components/schemas/StrategyLabMetricsResponse"
           },
+          "rebalance_sell_days": {
+            "default": 0,
+            "title": "Rebalance Sell Days",
+            "type": "integer"
+          },
           "reserve_cash_vnd": {
             "items": {
               "type": "number"
@@ -7225,6 +7241,16 @@
             },
             "title": "Residual Cash Vnd",
             "type": "array"
+          },
+          "scheduled_rebalance_days": {
+            "default": 0,
+            "title": "Scheduled Rebalance Days",
+            "type": "integer"
+          },
+          "sell_count": {
+            "default": 0,
+            "title": "Sell Count",
+            "type": "integer"
           },
           "total_value_vnd": {
             "items": {
@@ -9021,7 +9047,7 @@
             }
           },
           {
-            "description": "Case-insensitive symbol/sector search",
+            "description": "Case-insensitive symbol substring or word-prefix company/sector search",
             "in": "query",
             "name": "search",
             "required": false,
@@ -9034,7 +9060,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Case-insensitive symbol/sector search",
+              "description": "Case-insensitive symbol substring or word-prefix company/sector search",
               "title": "Search"
             }
           },

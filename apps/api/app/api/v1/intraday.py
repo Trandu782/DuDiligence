@@ -6,6 +6,7 @@ and returns typed Pydantic v2 responses with ``Cache-Control: no-store``.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -176,6 +177,29 @@ def _parse_symbol_csv(raw: str | None) -> list[str]:
     return ordered
 
 
+_SEARCH_TOKEN_RE = re.compile(r"[\s&/,.\-()]+")
+
+
+def _tokenize_search_words(value: str | None) -> list[str]:
+    if not value:
+        return []
+    return [tok for tok in _SEARCH_TOKEN_RE.split(value.lower()) if tok]
+
+
+def _matches_word_prefixes(words: list[str], query_tokens: list[str]) -> bool:
+    if not query_tokens or not words:
+        return False
+    return all(any(word.startswith(token) for word in words) for token in query_tokens)
+
+
+def _matches_search(quote: IntradayQuote, needle: str, query_tokens: list[str]) -> bool:
+    if needle in quote.symbol.lower():
+        return True
+    if _matches_word_prefixes(_tokenize_search_words(quote.sector), query_tokens):
+        return True
+    return _matches_word_prefixes(_tokenize_search_words(quote.company_name), query_tokens)
+
+
 def _sort_quotes(
     items: list[IntradayQuote],
     sort_by: BoardSortField,
@@ -221,7 +245,8 @@ async def get_intraday_board(
         str | None, Query(description="Filter by exchange (HOSE, HNX, UPCoM)")
     ] = None,
     search: Annotated[
-        str | None, Query(description="Case-insensitive symbol/sector search")
+        str | None,
+        Query(description="Case-insensitive symbol substring or word-prefix company/sector search"),
     ] = None,
     sort_by: Annotated[BoardSortField, Query()] = "total_value",
     sort_dir: Annotated[SortDirection, Query()] = "desc",
@@ -252,15 +277,19 @@ async def get_intraday_board(
         target_exchange = exchange.strip().upper()
         filtered = [q for q in filtered if q.exchange.upper() == target_exchange]
 
-    if search and search.strip():
-        needle = search.strip().lower()
+    search_needle = search.strip().lower() if search and search.strip() else ""
+    if search_needle:
+        query_tokens = [tok for tok in search_needle.split() if tok]
         filtered = [
-            q
-            for q in filtered
-            if needle in q.symbol.lower() or needle in (q.sector or "").lower()
+            q for q in filtered if _matches_search(q, search_needle, query_tokens)
         ]
 
     sorted_items = _sort_quotes(filtered, sort_by, sort_dir)
+    if search_needle:
+        exact_matches = [q for q in sorted_items if q.symbol.lower() == search_needle]
+        if exact_matches:
+            other_matches = [q for q in sorted_items if q.symbol.lower() != search_needle]
+            sorted_items = exact_matches + other_matches
 
     return IntradayBoardResponse(
         as_of=snapshot.as_of,

@@ -53,6 +53,7 @@ class IntradayQuote(BaseModel):
     symbol: str
     exchange: str
     sector: str | None = None
+    company_name: str | None = None
     ref_price: float
     ceiling_price: float
     floor_price: float

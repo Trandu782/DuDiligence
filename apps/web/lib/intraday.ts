@@ -34,6 +34,7 @@ export interface IntradayQuote {
   symbol: string;
   exchange: string;
   sector: string | null;
+  company_name?: string | null;
   ref_price: number;
   ceiling_price: number;
   floor_price: number;
@@ -437,10 +438,35 @@ export function formatMinuteTick(iso: string): string {
   }).format(parsed);
 }
 
+const SEARCH_TOKEN_RE = /[\s&/,.\-()]+/;
+
+function tokenizeSearchWords(value: string | null | undefined): string[] {
+  if (!value) return [];
+  return value.toLowerCase().split(SEARCH_TOKEN_RE).filter(Boolean);
+}
+
+function matchesWordPrefixes(words: readonly string[], queryTokens: readonly string[]): boolean {
+  if (queryTokens.length === 0 || words.length === 0) return false;
+  for (let i = 0; i < queryTokens.length; i += 1) {
+    const token = queryTokens[i];
+    let matched = false;
+    for (let j = 0; j < words.length; j += 1) {
+      if (words[j].startsWith(token)) {
+        matched = true;
+        break;
+      }
+    }
+    if (!matched) return false;
+  }
+  return true;
+}
+
 export interface IndexedIntradayQuote {
   quote: IntradayQuote;
   symbolLower: string;
   sectorLower: string;
+  sectorWords: string[];
+  companyNameWords: string[];
   sectorFilterKey: string;
   exchangeUpper: string;
 }
@@ -460,6 +486,8 @@ export function indexIntradayQuotes(items: readonly IntradayQuote[]): IndexedInt
       quote,
       symbolLower: quote.symbol.toLowerCase(),
       sectorLower,
+      sectorWords: tokenizeSearchWords(quote.sector),
+      companyNameWords: tokenizeSearchWords(quote.company_name),
       sectorFilterKey: sectorLower || "unclassified",
       exchangeUpper: quote.exchange.toUpperCase(),
     };
@@ -487,6 +515,7 @@ export function filterAndSortIndexedBoardItems(
   options: BoardFilterSortOptions,
 ): IntradayQuote[] {
   const searchNeedle = (options.search ?? "").trim().toLowerCase();
+  const queryTokens = searchNeedle ? searchNeedle.split(/\s+/).filter(Boolean) : [];
   const sectorFilter = (options.sector ?? "").trim().toLowerCase();
   const exchangeFilter = (options.exchange ?? "").trim().toUpperCase();
   const hasExchangeFilter = Boolean(exchangeFilter && exchangeFilter !== "ALL");
@@ -505,7 +534,8 @@ export function filterAndSortIndexedBoardItems(
     if (
       searchNeedle &&
       !entry.symbolLower.includes(searchNeedle) &&
-      !entry.sectorLower.includes(searchNeedle)
+      !matchesWordPrefixes(entry.sectorWords, queryTokens) &&
+      !matchesWordPrefixes(entry.companyNameWords, queryTokens)
     ) {
       continue;
     }
@@ -513,7 +543,16 @@ export function filterAndSortIndexedBoardItems(
   }
 
   const multiplier = sortDir === "asc" ? 1 : -1;
-  return filtered.sort((a, b) => compareQuotes(a, b, sortBy, multiplier));
+  return filtered.sort((a, b) => {
+    if (searchNeedle) {
+      const aExact = a.symbol.toLowerCase() === searchNeedle;
+      const bExact = b.symbol.toLowerCase() === searchNeedle;
+      if (aExact !== bExact) {
+        return aExact ? -1 : 1;
+      }
+    }
+    return compareQuotes(a, b, sortBy, multiplier);
+  });
 }
 
 export function filterAndSortBoardItems(

@@ -275,6 +275,82 @@ test("indexIntradayQuotes and filterAndSortIndexedBoardItems match case-insensit
   );
 });
 
+test("filterAndSortIndexedBoardItems uses word-prefix matching for sector and company_name without mid-word false positives", () => {
+  const indexed = indexIntradayQuotes([
+    makeQuote({
+      symbol: "VIC",
+      exchange: "HOSE",
+      sector: "Real Estate",
+      company_name: "Vingroup Joint Stock Company",
+      total_value: 10_000,
+    }),
+    makeQuote({
+      symbol: "VICI",
+      exchange: "HOSE",
+      sector: "Real Estate",
+      company_name: "Example Holdings",
+      total_value: 99_000,
+    }),
+    makeQuote({
+      symbol: "SSI",
+      exchange: "HOSE",
+      sector: "Financial Services",
+      company_name: "SSI Securities Corporation",
+      total_value: 80_000,
+    }),
+    makeQuote({
+      symbol: "GEX",
+      exchange: "HOSE",
+      sector: "Industrial Goods & Services",
+      company_name: "Gelex Group Joint Stock Company",
+      total_value: 70_000,
+    }),
+    makeQuote({
+      symbol: "PVS",
+      exchange: "HNX",
+      sector: "Oil & Gas",
+      company_name: "PetroVietnam Technical Services",
+      total_value: 60_000,
+    }),
+    makeQuote({
+      symbol: "FPT",
+      exchange: "HOSE",
+      sector: "Technology",
+      company_name: "FPT Corporation",
+      total_value: 120_000,
+    }),
+  ]);
+
+  // "VIC" must not match "Ser-vic-es" in sectors or company names; exact ticker ranks first
+  assert.deepEqual(
+    filterAndSortIndexedBoardItems(indexed, { search: "VIC" }).map((q) => q.symbol),
+    ["VIC", "VICI"],
+  );
+
+  // "VIC" against only VIC, SSI, GEX, PVS returns solely VIC
+  const withoutVici = indexed.filter((entry) => entry.quote.symbol !== "VICI");
+  assert.deepEqual(
+    filterAndSortIndexedBoardItems(withoutVici, { search: "VIC" }).map((q) => q.symbol),
+    ["VIC"],
+  );
+
+  // Word-prefix matching still matches sector prefixes and multi-token queries
+  assert.deepEqual(
+    filterAndSortIndexedBoardItems(indexed, { search: "tech" }).map((q) => q.symbol),
+    ["FPT", "PVS"],
+  );
+  assert.deepEqual(
+    filterAndSortIndexedBoardItems(withoutVici, { search: "real est" }).map((q) => q.symbol),
+    ["VIC"],
+  );
+
+  // Company name word-prefix match finds VIC via "vingroup"
+  assert.deepEqual(
+    filterAndSortIndexedBoardItems(indexed, { search: "vingroup" }).map((q) => q.symbol),
+    ["VIC"],
+  );
+});
+
 test("computeVirtualWindow bounds visible rows and spacer heights for large boards", () => {
   assert.deepEqual(
     computeVirtualWindow({

@@ -313,3 +313,135 @@ def test_intraday_endpoints_filtering_sorting_bars_and_refresh_cooldown(
             "HNXINDEX",
             "UPCOMINDEX",
         ]
+
+
+def test_intraday_board_search_uses_word_prefix_and_prioritizes_exact_symbol(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("INTRADAY_BETA_ENABLED", "false")
+    monkeypatch.setenv("VNOPT_RATE_LIMIT_ENABLED", "false")
+
+    quotes = [
+        RawIntradayQuote(
+            symbol="VIC",
+            ref_price=40000,
+            ceiling_price=42800,
+            floor_price=37200,
+            last_price=41000,
+            total_volume=100_000,
+            total_value=4_100_000_000,
+        ),
+        RawIntradayQuote(
+            symbol="VICI",
+            ref_price=20000,
+            ceiling_price=21400,
+            floor_price=18600,
+            last_price=20500,
+            total_volume=500_000,
+            total_value=10_250_000_000,
+        ),
+        RawIntradayQuote(
+            symbol="SSI",
+            ref_price=30000,
+            ceiling_price=32100,
+            floor_price=27900,
+            last_price=30500,
+            total_volume=2_000_000,
+            total_value=61_000_000_000,
+        ),
+        RawIntradayQuote(
+            symbol="GEX",
+            ref_price=22000,
+            ceiling_price=23500,
+            floor_price=20500,
+            last_price=22500,
+            total_volume=1_500_000,
+            total_value=33_750_000_000,
+        ),
+        RawIntradayQuote(
+            symbol="PVS",
+            ref_price=35000,
+            ceiling_price=38500,
+            floor_price=31500,
+            last_price=36000,
+            total_volume=1_000_000,
+            total_value=36_000_000_000,
+        ),
+        RawIntradayQuote(
+            symbol="FPT",
+            ref_price=130000,
+            ceiling_price=139100,
+            floor_price=120900,
+            last_price=132000,
+            total_volume=1_000_000,
+            total_value=132_000_000_000,
+        ),
+    ]
+    universe = UniverseSymbolSet.from_metas(
+        [
+            SymbolMeta(
+                symbol="VIC",
+                exchange="HOSE",
+                sector="Real Estate",
+                company_name="Vingroup Joint Stock Company",
+            ),
+            SymbolMeta(
+                symbol="VICI",
+                exchange="HOSE",
+                sector="Real Estate",
+                company_name="Example Holdings",
+            ),
+            SymbolMeta(
+                symbol="SSI",
+                exchange="HOSE",
+                sector="Financial Services",
+                company_name="SSI Securities Corporation",
+            ),
+            SymbolMeta(
+                symbol="GEX",
+                exchange="HOSE",
+                sector="Industrial Goods & Services",
+                company_name="Gelex Group Joint Stock Company",
+            ),
+            SymbolMeta(
+                symbol="PVS",
+                exchange="HNX",
+                sector="Oil & Gas",
+                company_name="PetroVietnam Technical Services",
+            ),
+            SymbolMeta(
+                symbol="FPT",
+                exchange="HOSE",
+                sector="Technology",
+                company_name="FPT Corporation",
+            ),
+        ]
+    )
+
+    fixed_ict = datetime(2026, 11, 25, 10, 15, 0, tzinfo=VIETNAM_UTC_OFFSET)
+    poller = IntradayPoller(
+        settings=IntradaySettings(enabled=True, poll_interval_seconds=5.0),
+        symbol_set_loader=lambda: universe,
+        provider=FailoverIntradayProvider([_FakeBoardProvider(quotes)]),
+        clock=lambda: fixed_ict,
+    )
+
+    app = create_app()
+    app.state.intraday_poller = poller
+
+    with TestClient(app) as client:
+        # "VIC" does not match "Services" in sector or company_name; exact match ranks first
+        vic_res = client.get("/api/v1/intraday/board", params={"search": "VIC"}).json()
+        assert [item["symbol"] for item in vic_res["items"]] == ["VIC", "VICI"]
+
+        # "tech" matches Technology sector and Technical company_name prefix
+        tech_res = client.get("/api/v1/intraday/board", params={"search": "tech"}).json()
+        assert [item["symbol"] for item in tech_res["items"]] == ["FPT", "PVS"]
+
+        # "vingroup" matches VIC via company_name
+        vin_res = client.get("/api/v1/intraday/board", params={"search": "vingroup"}).json()
+        assert [item["symbol"] for item in vin_res["items"]] == ["VIC"]
+
+        # Multi-token prefix match works across words in sector
+        real_res = client.get("/api/v1/intraday/board", params={"search": "real est"}).json()
+        assert [item["symbol"] for item in real_res["items"]] == ["VICI", "VIC"]

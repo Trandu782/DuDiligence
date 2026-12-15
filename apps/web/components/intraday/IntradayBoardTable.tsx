@@ -431,14 +431,14 @@ export const IntradayBoardTable = memo(function IntradayBoardTable({
       <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
         <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:flex-wrap md:items-center">
           <label className="sr-only" htmlFor="intraday-search">
-            Search ticker or sector
+            Search ticker, company, or sector...
           </label>
           <input
             id="intraday-search"
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search ticker or sector..."
+            placeholder="Search ticker, company, or sector..."
             className={`${inputCompactClass} h-11 md:h-8 w-full md:w-56`}
           />
 

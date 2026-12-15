@@ -2434,6 +2434,8 @@ export interface components {
             change: number;
             /** Change Pct */
             change_pct: number;
+            /** Company Name */
+            company_name?: string | null;
             /** Effective Price */
             effective_price: number;
             /** Exchange */
@@ -4140,25 +4142,25 @@ export interface components {
             /** Label */
             label: string;
             metrics: components["schemas"]["StrategyLabMetricsResponse"];
+            /**
+             * Rebalance Sell Days
+             * @default 0
+             */
+            rebalance_sell_days: number;
             /** Reserve Cash Vnd */
             reserve_cash_vnd: number[];
             /** Residual Cash Vnd */
             residual_cash_vnd: number[];
             /**
-             * Rebalance Sell Days
-             * @default 0
-             */
-            rebalance_sell_days?: number;
-            /**
              * Scheduled Rebalance Days
              * @default 0
              */
-            scheduled_rebalance_days?: number;
+            scheduled_rebalance_days: number;
             /**
              * Sell Count
              * @default 0
              */
-            sell_count?: number;
+            sell_count: number;
             /** Total Value Vnd */
             total_value_vnd: number[];
             /**
@@ -4992,7 +4994,7 @@ export interface operations {
                 sector?: string | null;
                 /** @description Filter by exchange (HOSE, HNX, UPCoM) */
                 exchange?: string | null;
-                /** @description Case-insensitive symbol/sector search */
+                /** @description Case-insensitive symbol substring or word-prefix company/sector search */
                 search?: string | null;
                 sort_by?: "symbol" | "effective_price" | "change" | "change_pct" | "high_price" | "low_price" | "total_volume" | "total_value" | "foreign_net_vol";
                 sort_dir?: "asc" | "desc";
