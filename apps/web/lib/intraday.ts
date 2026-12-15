@@ -1,5 +1,5 @@
 /**
- * Isolated BETA real-time intraday API client, types, and pure formatting/filter helpers.
+ * Isolated real-time intraday API client, types, and pure formatting/filter helpers.
  *
  * Intentionally decoupled from `apps/web/lib/api.ts` and `apps/web/lib/app-store.ts`
  * so the entire intraday feature can be toggled off or removed without touching any

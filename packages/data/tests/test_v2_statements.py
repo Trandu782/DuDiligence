@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from data.db.base import create_all, create_engine_for, create_session_factory, session_scope
-from data.v2.precompute_schemas import StatementRecord
+from data.v2.precompute_schemas import StatementRecord, TickerRecord
 from data.v2.schemas import SectorMap
 from data.v2.statement_providers import (
     FinancialStatementProvider,
@@ -59,6 +59,17 @@ def test_upsert_statements_is_idempotent_and_service_orders_oldest_to_newest(
     try:
         with session_scope(factory) as session:
             store = V2Store(session)
+            store.upsert_ticker_master(
+                [
+                    TickerRecord(
+                        ticker="FPT",
+                        exchange="HOSE",
+                        name="FPT Corporation",
+                        source="test",
+                        data_as_of=AS_OF,
+                    )
+                ]
+            )
             store.upsert_sectors(
                 [
                     SectorMap(
@@ -126,6 +137,7 @@ def test_upsert_statements_is_idempotent_and_service_orders_oldest_to_newest(
         payload = svc.get_statements(
             "FPT", statement_type="income_statement", period_type="annual", limit=8
         )
+        assert payload.company_name == "FPT Corporation"
         assert payload.template_group == "non_bank"
         assert payload.available_period_types == ["annual", "quarter"]
         assert [c.label for c in payload.periods] == ["2024", "2025"]

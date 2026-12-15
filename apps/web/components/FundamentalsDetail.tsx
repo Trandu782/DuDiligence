@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Card } from "@/components/ui/Card";
 import { selectClass } from "@/components/ui/Field";
@@ -43,11 +43,13 @@ export function FundamentalsDetail({
   peerVariant = "all",
   preset,
   layout = "page",
+  onLoadedMeta,
 }: {
   symbol: string | null;
   peerVariant?: PeerVariant;
   preset?: string;
   layout?: "page" | "drawer";
+  onLoadedMeta?: (meta: { symbol: string; companyName: string | null }) => void;
 }) {
   const isDrawer = layout === "drawer";
   const { dbBackend } = useAppStore();
@@ -55,6 +57,8 @@ export function FundamentalsDetail({
   const [comparison, setComparison] = useState<FundamentalsComparison | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const onLoadedMetaRef = useRef(onLoadedMeta);
+  onLoadedMetaRef.current = onLoadedMeta;
 
   const activeSelection: PeriodSelection =
     selection.symbol === symbol ? selection : { symbol, periodType: undefined, period: undefined };
@@ -78,7 +82,13 @@ export function FundamentalsDetail({
       preset,
     })
       .then((payload) => {
-        if (active) setComparison(payload);
+        if (active) {
+          setComparison(payload);
+          onLoadedMetaRef.current?.({
+            symbol: payload.symbol,
+            companyName: payload.company_name?.trim() || null,
+          });
+        }
       })
       .catch((err: unknown) => {
         if (active) {

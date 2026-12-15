@@ -33,6 +33,7 @@ class HeatmapTickerItem(BaseModel):
     ticker: str
     exchange: str
     sector: str
+    company_name: str | None = None
     market_cap: float
     close_price: float | None = None
     change_percent: float | None = None
@@ -234,11 +235,13 @@ class MarketHeatmapService:
                 )
                 volume = float(end_bar.volume) if end_bar.volume is not None else None
                 value = end_bar.value
+            company_name = row.name.strip() or None if row.name else None
             items.append(
                 HeatmapTickerItem(
                     ticker=row.ticker,
                     exchange=row.exchange,
                     sector=row.sector or "Other",
+                    company_name=company_name,
                     market_cap=cap,
                     close_price=close_price,
                     change_percent=change_pct,

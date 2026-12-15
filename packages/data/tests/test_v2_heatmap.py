@@ -60,6 +60,7 @@ def test_heatmap_top100_vs_vn30_and_timeframes_and_adjusted_returns(tmp_path) ->
                 TickerRecord(
                     ticker=t,
                     exchange="HOSE" if idx % 2 == 0 else "HNX",
+                    name="Vietnam Tech Corp" if t == "T000" else ("   " if t == "T001" else None),
                     source="test",
                     data_as_of=latest,
                 )
@@ -151,10 +152,13 @@ def test_heatmap_top100_vs_vn30_and_timeframes_and_adjusted_returns(tmp_path) ->
 
     # T000 uses adjusted close (+10.0%) for change_percent despite raw close halving (55.0).
     t0_item = top100.items[0]
+    assert t0_item.company_name == "Vietnam Tech Corp"
     assert t0_item.close_price == pytest.approx(55.0)
     assert t0_item.change_percent == pytest.approx(10.0)
     assert t0_item.volume == 500_000
     assert t0_item.value == pytest.approx(500_000 * 55.0)
+    t1_item = top100.items[1]
+    assert t1_item.company_name is None
 
     # VN30 includes all 6 seeded VN30 members (including VNCAP0 with fallback cap 1.0).
     vn30 = service.build("vn30", "1D")

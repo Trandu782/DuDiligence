@@ -1,4 +1,4 @@
-"""BETA real-time intraday API routes (feature-flagged via ``INTRADAY_BETA_ENABLED``).
+"""Real-time intraday API routes (kill-switch via ``INTRADAY_BETA_ENABLED``).
 
 Thin FastAPI layer: validates query parameters, delegates to :class:`IntradayPoller`,
 and returns typed Pydantic v2 responses with ``Cache-Control: no-store``.
@@ -45,7 +45,7 @@ SortDirection = Literal["asc", "desc"]
 
 
 class IntradayStatusResponse(BaseModel):
-    """Health and freshness metadata for the BETA intraday engine."""
+    """Health and freshness metadata for the intraday engine."""
 
     enabled: bool
     session_phase: SessionPhase
@@ -130,7 +130,7 @@ def _require_poller(request: Request) -> IntradayPoller:
     if poller is None:
         raise HTTPException(
             status_code=503,
-            detail="Intraday BETA engine is disabled (set INTRADAY_BETA_ENABLED=true).",
+            detail="Intraday engine is disabled (set INTRADAY_BETA_ENABLED=true).",
         )
     return poller
 
@@ -251,7 +251,7 @@ async def get_intraday_board(
     sort_by: Annotated[BoardSortField, Query()] = "total_value",
     sort_dir: Annotated[SortDirection, Query()] = "desc",
 ) -> IntradayBoardResponse:
-    """Return the filtered/sorted 499-ticker live board and pre-aggregated analytics blocks."""
+    """Return the filtered/sorted live board and pre-aggregated analytics blocks."""
     response.headers["Cache-Control"] = "no-store"
     poller = _require_poller(request)
     snapshot = await poller.ensure_fresh()

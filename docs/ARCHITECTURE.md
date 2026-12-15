@@ -138,13 +138,18 @@ registration** — see `docs/EXTENDING.md`. Deferred features
   (VN100-only Beta under `/optimize`), with continuous daily weight drift and
   Vietnamese brokerage fee + sell tax deductions. Pure Python (`numpy`,
   `pandas`, `scipy`, `pydantic` only).
-- **`core.strategy_lab`** *(planned Beta — `docs/strategy-lab/BETA_PLAN.md`)* —
+- **`core.strategy_lab`** *(implemented Beta — `/strategy-lab`)* —
   isolated composable 2-axis VND cash-flow backtester (`FundingSchedule` ×
   `AllocationStrategy`, optional `trend_filter_cash` overlay, fractional vs.
   100-share board-lot execution, XIRR/TWR/cost-drag metrics). Pure Python
-  (`numpy`, `pandas`, `scipy`, `pydantic` only; `15.0s` budget). Planned behind
+  (`numpy`, `pandas`, `scipy`, `pydantic` only; `15.0s` budget). Exposed via
   `/api/v1/strategy-lab` and the standalone `/strategy-lab` web tab (local React
   state only, never persisted in `app-store.ts`).
+- **`data.v2.intraday`** *(official — `/intraday`, navbar label **Live Board**)* —
+  isolated zero-DB-write real-time market board engine (in-memory snapshot store,
+  VPS/SSI/VCI polling, 1-minute bars, market breadth, per-exchange summaries, and
+  benchmark indices). Exposed via `/api/v1/intraday/*` with `Cache-Control: no-store`
+  and gated only by the backward-compatible `INTRADAY_BETA_ENABLED` kill-switch.
 
 ## Data layer
 

@@ -38,17 +38,17 @@ class _RollupAcc:
 
     __slots__ = (
         "advancers",
-        "decliners",
-        "unchanged",
         "ceiling_hits",
-        "floor_hits",
-        "total_tickers",
-        "total_volume",
-        "total_value",
-        "foreign_buy_vol",
-        "foreign_sell_vol",
-        "foreign_net_vol",
+        "decliners",
         "estimated_net_value",
+        "floor_hits",
+        "foreign_buy_vol",
+        "foreign_net_vol",
+        "foreign_sell_vol",
+        "total_tickers",
+        "total_value",
+        "total_volume",
+        "unchanged",
     )
 
     def __init__(self) -> None:

@@ -232,11 +232,10 @@ export function IntradayWorkspace() {
     return (
       <Card className="space-y-2">
         <div className="flex items-center gap-2">
-          <Badge tone="accent">BETA</Badge>
           <h1 className="text-lg font-medium text-fg">Intraday Engine Disabled</h1>
         </div>
         <p className="text-sm text-fg-secondary">
-          The experimental intraday board is disabled in this frontend build (
+          The intraday live board is disabled in this frontend build (
           <code className="font-mono text-xs">NEXT_PUBLIC_INTRADAY_BETA_ENABLED=false</code>).
           Official EOD analytics, portfolio optimization, and backtests are unaffected.
         </p>
@@ -249,14 +248,13 @@ export function IntradayWorkspace() {
       <div className="space-y-4">
         <Card className="border-accent/25 bg-accent-subtle/40 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="accent">BETA</Badge>
             <h1 className="text-lg font-medium text-fg">Intraday Live Board</h1>
           </div>
           <p className="text-sm text-fg-secondary">
             The backend intraday engine is currently disabled (
             <code className="font-mono text-xs">INTRADAY_BETA_ENABLED=false</code>). Start the API
             with <code className="font-mono text-xs">INTRADAY_BETA_ENABLED=true</code> to stream the
-            499-ticker board. Official EOD pipelines remain isolated and active.
+            live market board. Official EOD pipelines remain isolated and active.
           </p>
         </Card>
       </div>
@@ -278,12 +276,11 @@ export function IntradayWorkspace() {
 
   return (
     <div className="space-y-6">
-      {/* BETA & Freshness Header */}
+      {/* Header & Freshness */}
       <Card className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="accent">BETA</Badge>
               <h1 className="text-xl font-medium tracking-tight text-fg">
                 Real-Time Intraday Board
               </h1>
@@ -295,7 +292,7 @@ export function IntradayWorkspace() {
               </Badge>
             </div>
             <p className="text-xs text-fg-secondary">
-              Experimental live board — does not affect official EOD analytics or backtests.
+              Live Vietnam market feed — operates independently from official EOD analytics and backtests.
             </p>
           </div>
 
@@ -359,7 +356,7 @@ export function IntradayWorkspace() {
 
       {loading && !board && (
         <Card className="py-12 text-center text-sm text-fg-muted">
-          Loading live 499-ticker intraday board...
+          Loading live intraday board...
         </Card>
       )}
 

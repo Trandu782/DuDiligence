@@ -88,9 +88,8 @@ class FailoverIntradayProvider:
                 )
                 errors.append(f"{provider.provider_id}: {exc}")
 
-        raise IntradayProviderError(
-            "All intraday index providers failed: " + ("; ".join(errors) or "no index providers configured")
-        )
+        detail = "; ".join(errors) or "no index providers configured"
+        raise IntradayProviderError(f"All intraday index providers failed: {detail}")
 
 
 __all__ = ["FailoverIntradayProvider"]

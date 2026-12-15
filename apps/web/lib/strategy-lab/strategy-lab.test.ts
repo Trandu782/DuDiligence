@@ -51,6 +51,9 @@ function makeSeries(
     twr_growth_100: [100],
     drawdown: [0],
     trade_count: 1,
+    sell_count: 0,
+    scheduled_rebalance_days: 0,
+    rebalance_sell_days: 0,
     metrics: {
       total_budget_vnd: 100_000_000,
       total_invested_vnd: 100_000_000,

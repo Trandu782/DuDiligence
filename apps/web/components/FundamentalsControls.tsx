@@ -70,9 +70,22 @@ export function FundamentalsControls({
     pick(query);
   }
 
+  const selectedName = useMemo(() => {
+    if (!symbol) return null;
+    const normalized = symbol.trim().toUpperCase();
+    const match = symbols.find((item) => item.code.toUpperCase() === normalized);
+    return match?.name?.trim() || null;
+  }, [symbol, symbols]);
+
+  const statusText = symbol
+    ? selectedName
+      ? `Showing ${symbol} · ${selectedName}`
+      : `Showing ${symbol}`
+    : "No ticker selected yet.";
+
   return (
     <Card className={`grid gap-4 ${showPeerSet ? "sm:grid-cols-2" : ""}`}>
-      <form onSubmit={handleSubmit} className="space-y-1.5 text-sm">
+      <form onSubmit={handleSubmit} className="min-w-0 space-y-1.5 text-sm">
         <label htmlFor="fund-ticker-search" className="block font-medium text-fg">
           Ticker
         </label>
@@ -104,13 +117,16 @@ export function FundamentalsControls({
             </ul>
           )}
         </div>
-        <span className="block font-mono text-xs text-fg-muted">
-          {symbol ? `Showing ${symbol}` : "No ticker selected yet."}
+        <span
+          className="block truncate font-mono text-xs text-fg-muted"
+          title={selectedName ? statusText : undefined}
+        >
+          {statusText}
         </span>
       </form>
 
       {showPeerSet && (
-        <div className="space-y-1.5 text-sm">
+        <div className="min-w-0 space-y-1.5 text-sm">
           <span className="block font-medium text-fg">Peer set</span>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Peer set">
             {PEER_OPTIONS.map((option) => {

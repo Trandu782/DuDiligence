@@ -6,6 +6,30 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### v3.0.7
+
+- **Real-Time Intraday Board Promoted to Official (`Live Board`)**:
+  - Removed `beta: true` from the `/intraday` nav item in `apps/web/components/Nav.tsx` and renamed its navbar label from **Intraday** to **Live Board** (keeping the `/intraday` route and `isIntradayBetaEnabled()` as a backward-compatible kill-switch defaulting to enabled unless `NEXT_PUBLIC_INTRADAY_BETA_ENABLED === "false"`). `Strategy Lab` remains `beta: true`.
+  - Updated `apps/web/app/intraday/page.tsx` metadata title/description, removed the three `BETA` badges and experimental copy in `apps/web/components/intraday/IntradayWorkspace.tsx` (updating the loading text to `"Loading live intraday board..."`), and refreshed user-facing error text and docstrings in `apps/api/app/api/v1/intraday.py`, `packages/data/data/v2/intraday/config.py`, and `packages/data/data/v2/intraday/__init__.py` while preserving `INTRADAY_BETA_ENABLED` / `VNOPT_INTRADAY_BETA_ENABLED` env var aliases.
+- **Intraday Search False-Positive Fix**:
+  - Switched company and sector matching to word-prefix matching (so e.g. `VIC` no longer matches `"Services"`) and prioritized exact ticker matches on both the backend (`apps/api/app/api/v1/intraday.py`) and frontend (`apps/web/lib/intraday.ts`).
+- **Company Names Across Intraday, Heatmap & Fundamentals**:
+  - Exposed and displayed company names alongside ticker symbols across `IntradayTickerDrawer`, `MarketHeatmap` hover tooltips, `TickerDetailDrawer`, `SectorAnalysis`, and the **Fundamentals** sub-tab (`FundamentalsControls`, `FundamentalsPanel`, `FundamentalsDetail`, `FinancialStatementsPanel`) with overflow-safe truncation.
+  - Updated backend schemas and readers (`packages/data/data/v2/analytics/heatmap.py`, `schemas.py`, `universe_reader.py`, `fundamentals.py`, `statements.py`, `intraday/symbol_set.py`), regenerated `apps/api/openapi.json` and `apps/web/lib/schema.d.ts`, and updated unit tests in `packages/data/tests/`.
+
+### v3.0.6
+
+- **Strategy Lab (Beta, `/strategy-lab`)**:
+  - Added the isolated composable 2-axis VND cash-flow backtester (`core.strategy_lab`), API routes (`/api/v1/strategy-lab/*`), and standalone `/strategy-lab` web UI keeping results in local React state (`f9a17da`).
+  - Enforced buy-only DCA inflows and relative quarterly/annual rebalance cadences (`675b28a`), added plain-English descriptions and `InfoTip` tooltips across controls and outputs (`a86e246`), and added rebalance execution counts and plain-English diagnostics (`6e67a62`).
+- **Real-Time Intraday Board Launch (originally BETA, `/intraday`)**:
+  - Added the isolated zero-DB-write real-time intraday engine (`packages/data/data/v2/intraday`), FastAPI routes (`/api/v1/intraday/*`), and `/intraday` web workspace (`bb0c9ed`).
+  - Fixed search lag and added High/Low columns, per-exchange summary blocks, and live benchmark indices (`aa39685`), plus mobile board layout with High/Low and iOS Safari ergonomics (`4c25cb9`).
+- **V1-to-V2 Database Cleanup**:
+  - Completed V1-to-V2 cleanup with Alembic migrations `0008`–`0009`, V2-backed reads, and live fallback handling (`7dec152`).
+- **DuDiligence Rebrand & Domain Update**:
+  - Rebranded the application to **DuDiligence** with new logo assets (`2bd4e61`) and switched the frontend domain to `dudiligence.vercel.app` with updated CORS defaults and docs (`fce8631`).
+
 ### v3.0.5
 
 - **Fireant-Style Price Range Bars (Optimize Step 1)**:

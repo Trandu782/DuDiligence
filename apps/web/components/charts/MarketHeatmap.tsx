@@ -46,7 +46,7 @@ export function MarketHeatmap({
   onSelectTicker,
 }: {
   sectorWindow?: { start: string; end: string } | null;
-  onSelectTicker?: (ticker: string) => void;
+  onSelectTicker?: (ticker: string, companyName?: string | null) => void;
 }) {
   const { dbBackend } = useAppStore();
   const [universe, setUniverse] = useState<HeatmapUniverse>("top100");
@@ -64,8 +64,8 @@ export function MarketHeatmap({
     y: number;
   } | null>(null);
   const [tooltipDims, setTooltipDims] = useState<{ width: number; height: number }>({
-    width: 208,
-    height: 124,
+    width: 240,
+    height: 140,
   });
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -161,6 +161,8 @@ export function MarketHeatmap({
 
   const maxLegendPct =
     effectiveTimeframe === "1W" || effectiveTimeframe === "1M" ? 15 : 25;
+
+  const hoveredCompanyName = hovered?.item.company_name?.trim() || null;
 
   const tooltipPos = hovered
     ? computeTooltipPosition({
@@ -314,7 +316,7 @@ export function MarketHeatmap({
                 <button
                   key={item.ticker}
                   type="button"
-                  onClick={() => onSelectTicker?.(item.ticker)}
+                  onClick={() => onSelectTicker?.(item.ticker, item.company_name)}
                   onMouseEnter={() =>
                     setHovered({
                       item,
@@ -377,16 +379,28 @@ export function MarketHeatmap({
               left: tooltipPos.left,
               top: tooltipPos.top,
             }}
-            className="pointer-events-none absolute z-20 w-52"
+            className="pointer-events-none absolute z-20 w-60 max-w-[260px]"
           >
             <TooltipBox>
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono font-semibold text-fg">{hovered.item.ticker}</span>
-                <span className="font-mono text-[11px] font-medium text-fg-secondary">
+                <span className="min-w-0 truncate font-mono font-semibold text-fg">
+                  {hovered.item.ticker}
+                </span>
+                <span className="shrink-0 font-mono text-[11px] font-medium text-fg-secondary">
                   {hovered.item.exchange}
                 </span>
               </div>
-              <p className="mt-0.5 truncate text-fg-secondary">{hovered.item.sector}</p>
+              {hoveredCompanyName && (
+                <p
+                  className="mt-0.5 line-clamp-2 break-words text-xs font-medium leading-snug text-fg"
+                  title={hoveredCompanyName}
+                >
+                  {hoveredCompanyName}
+                </p>
+              )}
+              <p className="mt-0.5 truncate text-[11px] text-fg-muted" title={hovered.item.sector}>
+                {hovered.item.sector}
+              </p>
               <dl className="mt-1.5 space-y-0.5 border-t border-hairline pt-1.5 font-mono text-[11px] tabular-nums">
                 <div className="flex justify-between gap-2">
                   <dt className="text-fg-secondary">Price</dt>

@@ -31,6 +31,7 @@ export function FundamentalsPanel({
   layout?: "page" | "drawer";
 }) {
   const isDrawer = layout === "drawer";
+  const companyName = comparison.company_name?.trim() || null;
   const ratios = useMemo(() => comparison.ratios ?? [], [comparison.ratios]);
   const groups = useMemo(() => groupByCategory(ratios), [ratios]);
   const plottable = useMemo(
@@ -61,8 +62,21 @@ export function FundamentalsPanel({
       >
         <div className="min-w-0">
           <dt className="font-medium text-fg">Ticker</dt>
-          <dd className="mt-0.5 break-words font-mono">
-            {comparison.symbol} &middot; {comparison.sector ?? "unknown sector"}
+          <dd className="mt-0.5 min-w-0">
+            <span className="block break-words font-mono">
+              <span className="font-medium text-fg">{comparison.symbol}</span> &middot;{" "}
+              {comparison.sector ?? "unknown sector"}
+            </span>
+            {companyName && (
+              <span
+                className={`mt-0.5 block text-fg-secondary ${
+                  isDrawer ? "truncate" : "line-clamp-2 break-words"
+                }`}
+                title={companyName}
+              >
+                {companyName}
+              </span>
+            )}
           </dd>
         </div>
         <div className="min-w-0">

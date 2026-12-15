@@ -29,6 +29,7 @@ class UniverseRow(BaseModel):
 
     ticker: str
     exchange: str
+    name: str | None = None
     sector: str | None = None
     index_memberships: frozenset[str] = Field(default_factory=frozenset)
     adtv_median: float | None = None

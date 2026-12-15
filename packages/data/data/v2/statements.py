@@ -472,6 +472,7 @@ class FinancialStatementsResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     symbol: str
+    company_name: str | None = None
     sector: str | None = None
     template_group: StatementTemplateGroup
     statement_type: StatementType
@@ -506,6 +507,9 @@ class FinancialStatementsService:
                 raise LookupError(f"no financial statements stored for {code}")
             sector_record = store.get_sector(code)
             sector = sector_record.icb_level2_name if sector_record else None
+            master_record = store.get_ticker_master(code)
+            raw_name = master_record.name if master_record else None
+            company_name = raw_name.strip() or None if raw_name else None
             rows = store.get_statements(
                 code,
                 statement_type=statement_type,
@@ -557,6 +561,7 @@ class FinancialStatementsService:
 
         return FinancialStatementsResponse(
             symbol=code,
+            company_name=company_name,
             sector=sector,
             template_group=template_group,
             statement_type=statement_type,

@@ -1,8 +1,8 @@
-"""Isolated configuration for the BETA real-time intraday engine.
+"""Isolated configuration for the real-time intraday engine.
 
 All intraday settings live here so the feature can be toggled via
 ``INTRADAY_BETA_ENABLED=true`` (or ``VNOPT_INTRADAY_BETA_ENABLED=true``)
-and removed without touching existing EOD settings or pipelines.
+without touching existing EOD settings or pipelines.
 """
 
 from __future__ import annotations

@@ -183,7 +183,11 @@ def _seed(factory: sessionmaker[Session]) -> None:
         store.upsert_ticker_master(
             [
                 TickerRecord(
-                    ticker="VCB", exchange="HOSE", source="ssi_statistics", data_as_of=AS_OF
+                    ticker="VCB",
+                    exchange="HOSE",
+                    name="Joint Stock Commercial Bank for Foreign Trade of Vietnam",
+                    source="ssi_statistics",
+                    data_as_of=AS_OF,
                 ),
                 TickerRecord(
                     ticker="BID", exchange="HOSE", source="ssi_statistics", data_as_of=AS_OF
@@ -301,6 +305,10 @@ def test_service_compares_only_with_same_sector(factory: sessionmaker[Session]) 
     service = FundamentalsService(factory)
     comparison = service.compare("VCB", period=PERIOD, period_type="ttm", variant="all")
     assert comparison.sector == "Banks"
+    assert (
+        comparison.company_name
+        == "Joint Stock Commercial Bank for Foreign Trade of Vietnam"
+    )
     assert comparison.ratio_group == "banks"
     assert comparison.provider == "ssi_statistics"
     assert comparison.period == PERIOD
@@ -379,6 +387,10 @@ def test_fundamentals_compare_only_queries_sector_peers(
         event.remove(engine, "before_cursor_execute", _before)
 
     assert comparison.sector == "Banks"
+    assert (
+        comparison.company_name
+        == "Joint Stock Commercial Bank for Foreign Trade of Vietnam"
+    )
     ratio_list_queries = [
         (stmt, params)
         for stmt, params in queries

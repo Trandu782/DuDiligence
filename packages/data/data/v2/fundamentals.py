@@ -325,6 +325,7 @@ class FundamentalsComparison(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     symbol: str
+    company_name: str | None = None
     sector: str | None = None
     ratio_group: str
     period: date
@@ -434,6 +435,15 @@ class FundamentalsService:
             sector_record = store.get_sector(code)
             target = store.get_ratio(code, period, period_type)
             available = store.list_ratio_periods(code)
+            master_name: str | None = next(
+                (rec.name for rec in snapshot.master if rec.ticker.strip().upper() == code),
+                None,
+            )
+            if master_name is None:
+                master_record = store.get_ticker_master(code)
+                if master_record is not None:
+                    master_name = master_record.name
+        company_name = master_name.strip() or None if master_name else None
         if sector_record is None or not sector_record.icb_level2_name:
             raise ValueError(
                 f"{code} has no ICB level-2 sector; peer comparison is unavailable"
@@ -496,6 +506,7 @@ class FundamentalsService:
             )
         return FundamentalsComparison(
             symbol=code,
+            company_name=company_name,
             sector=sector,
             ratio_group=group,
             period=period,

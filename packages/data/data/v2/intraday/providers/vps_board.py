@@ -181,7 +181,10 @@ def parse_vps_index_payload(payload: Any) -> list[RawIntradayIndexQuote]:
             change_pct = round((change / ref_value) * 100.0, 2)
 
         total_volume = max(0, safe_int(item.get("vol")))
-        total_value = max(0.0, round(safe_float(item.get("value")) * _VPS_INDEX_VALUE_MULTIPLIER, 2))
+        total_value = max(
+            0.0,
+            round(safe_float(item.get("value")) * _VPS_INDEX_VALUE_MULTIPLIER, 2),
+        )
 
         indices.append(
             RawIntradayIndexQuote(

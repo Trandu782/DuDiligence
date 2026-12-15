@@ -33,7 +33,7 @@ const links: NavItem[] = [
     ? [{ href: "/strategy-lab", label: "Strategy Lab", beta: true }]
     : []),
   ...(isIntradayBetaEnabled()
-    ? [{ href: "/intraday", label: "Intraday", beta: true }]
+    ? [{ href: "/intraday", label: "Live Board" }]
     : []),
 ];
 

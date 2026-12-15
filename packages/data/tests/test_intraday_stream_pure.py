@@ -410,11 +410,15 @@ def test_by_exchange_normalizes_hsx_and_upcom_aliases() -> None:
 
     # Per-exchange rollups sum to the top-level totals
     assert sum(b.breadth.total_tickers for b in by_ex.values()) == snap.blocks.breadth.total_tickers
-    assert sum(b.liquidity.total_volume for b in by_ex.values()) == snap.blocks.liquidity.total_volume
+    assert sum(b.liquidity.total_volume for b in by_ex.values()) == (
+        snap.blocks.liquidity.total_volume
+    )
     assert sum(b.liquidity.total_value for b in by_ex.values()) == pytest.approx(
         snap.blocks.liquidity.total_value
     )
-    assert sum(b.foreign_flow.net_volume for b in by_ex.values()) == snap.blocks.foreign_flow.net_volume
+    assert sum(b.foreign_flow.net_volume for b in by_ex.values()) == (
+        snap.blocks.foreign_flow.net_volume
+    )
 
 
 def test_reduce_snapshot_orders_indices_and_retains_on_failure() -> None:
@@ -422,10 +426,18 @@ def test_reduce_snapshot_orders_indices_and_retains_on_failure() -> None:
     raw_quotes = [RawIntradayQuote(symbol="VCB", ref_price=50_000, last_price=51_000)]
     # Provide indices out of canonical order + one unknown code
     raw_indices = [
-        RawIntradayIndexQuote(code="UPCOMINDEX", value=119.48, ref_value=119.24, change=0.24, change_pct=0.2),
-        RawIntradayIndexQuote(code="HNXINDEX", value=228.32, ref_value=226.83, change=1.49, change_pct=0.66),
-        RawIntradayIndexQuote(code="VN30", value=1765.40, ref_value=1755.96, change=9.44, change_pct=0.54),
-        RawIntradayIndexQuote(code="VNINDEX", value=1662.02, ref_value=1660.10, change=1.92, change_pct=0.12),
+        RawIntradayIndexQuote(
+            code="UPCOMINDEX", value=119.48, ref_value=119.24, change=0.24, change_pct=0.2
+        ),
+        RawIntradayIndexQuote(
+            code="HNXINDEX", value=228.32, ref_value=226.83, change=1.49, change_pct=0.66
+        ),
+        RawIntradayIndexQuote(
+            code="VN30", value=1765.40, ref_value=1755.96, change=9.44, change_pct=0.54
+        ),
+        RawIntradayIndexQuote(
+            code="VNINDEX", value=1662.02, ref_value=1660.10, change=1.92, change_pct=0.12
+        ),
         RawIntradayIndexQuote(code="UNKNOWN", value=10.0, ref_value=10.0),
     ]
 

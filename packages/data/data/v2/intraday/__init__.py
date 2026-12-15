@@ -1,6 +1,6 @@
-"""Isolated BETA real-time intraday engine for the 499-ticker universe.
+"""Isolated real-time intraday engine for the active ticker universe.
 
-Zero database writes; feature-flagged behind ``INTRADAY_BETA_ENABLED=true``.
+Zero database writes; kill-switch available via ``INTRADAY_BETA_ENABLED``.
 """
 
 from __future__ import annotations

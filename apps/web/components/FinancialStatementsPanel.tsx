@@ -76,6 +76,7 @@ export function FinancialStatementsPanel({
   layout?: "page" | "drawer";
 }) {
   const isDrawer = layout === "drawer";
+  const companyName = data.company_name?.trim() || null;
   const thCell = isDrawer ? "px-3 py-2 whitespace-nowrap" : tableHeaderCellClass;
   const tdCell = isDrawer ? "px-3 py-2 whitespace-nowrap" : tableBodyCellClass;
 
@@ -113,8 +114,21 @@ export function FinancialStatementsPanel({
       >
         <div className="min-w-0">
           <dt className="font-medium text-fg">Ticker</dt>
-          <dd className="mt-0.5 break-words font-mono">
-            {data.symbol} &middot; {data.sector ?? "unknown sector"}
+          <dd className="mt-0.5 min-w-0">
+            <span className="block break-words font-mono">
+              <span className="font-medium text-fg">{data.symbol}</span> &middot;{" "}
+              {data.sector ?? "unknown sector"}
+            </span>
+            {companyName && (
+              <span
+                className={`mt-0.5 block text-fg-secondary ${
+                  isDrawer ? "truncate" : "line-clamp-2 break-words"
+                }`}
+                title={companyName}
+              >
+                {companyName}
+              </span>
+            )}
           </dd>
         </div>
         <div className="min-w-0">

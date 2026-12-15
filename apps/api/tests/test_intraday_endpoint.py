@@ -1,4 +1,4 @@
-"""Unit tests for the FastAPI BETA intraday routes (feature flag, filters, sorting, cooldown)."""
+"""Unit tests for the FastAPI intraday routes (feature flag, filters, sorting, cooldown)."""
 
 from __future__ import annotations
 

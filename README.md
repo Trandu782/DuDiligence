@@ -9,7 +9,8 @@ Decision support only, **not financial advice**.
 
 ## What it does
 
-Seven pages share one persisted client store, so leaving a page and coming back
+Nine pages share one persisted client store (with **Strategy Lab** and **Live Board**
+keeping live/run results in local state), so leaving a page and coming back
 never loses the portfolio, the selected stocks, the optimization result or the
 mix you chose:
 
@@ -22,6 +23,8 @@ mix you chose:
 | **Risk** | Volatility, beta, Sharpe, Treynor, Jensen's alpha, maximum drawdown and historical VaR for the current, optimized, equal-weight and benchmark portfolios over its own timeframe, plus interactive performance and drawdown charts, a hoverable correlation heatmap, and a standalone **Stress-Test Resampling** (`v3.0.1`) section for any custom portfolio. |
 | **Rebalance** | Target weights start from the optimized mix (or the current weights) and stay editable; the page returns a lot-rounded order list with costs, using the `full` or `threshold_band` policy. |
 | **Settings** | Your brokerage fee rate, risk-free rate, and browser-scoped **Database Connection** backend switcher (`Cloudflare R2` vs `Postgres`/`SQLite`), sent with calculations and stored in the browser. |
+| **Strategy Lab (Beta)** | Composable 2-axis VND cash-flow backtester (`FundingSchedule` × `AllocationStrategy`) with buy-only DCA inflows, rebalance execution counts, and plain-English diagnostics (`/strategy-lab`). |
+| **Live Board** | Real-time Vietnam market board (`/intraday`) with live benchmark indices, market breadth, per-exchange summaries, foreign flow, company names, and 1-minute intraday charts. |
 
 ### Timeframe and charts
 
@@ -211,6 +214,32 @@ powered by `packages/core/core/backtest/` (pure `numpy`, `pandas`, `scipy`, and
   reporting-deadline staleness planner (`data.v2.tcbs_statements_import`),
   unified `scripts/import_tcbs_fundamentals.py` CLI with R2 `manifest.json`
   optimistic locking, and `.agents/skills/refresh-tcbs-fundamentals/SKILL.md`.
+
+### v3.0.6 — Strategy Lab (Beta), Intraday Engine, V1-to-V2 Cleanup & Rebrand
+
+- **Strategy Lab (Beta, `/strategy-lab`)** — Adds the isolated 2-axis VND cash-flow
+  backtester (`core.strategy_lab`, `/api/v1/strategy-lab/*`) with buy-only DCA
+  inflows, relative quarterly/annual rebalance cadences, execution counts, and
+  plain-English `InfoTip` diagnostics.
+- **Real-Time Intraday Board (`/intraday`)** — Launches the zero-DB-write live
+  Vietnam market board (`data.v2.intraday`, `/api/v1/intraday/*`) with live
+  benchmark indices, High/Low columns, per-exchange summaries, mobile layout, and
+  iOS Safari ergonomics.
+- **V1-to-V2 Cleanup & DuDiligence Rebrand** — Completes V1-to-V2 database
+  cleanup (migrations `0008`–`0009`), rebrands the app to **DuDiligence**, and
+  moves the frontend domain to `dudiligence.vercel.app`.
+
+### v3.0.7 — Official Live Board, Search Fix & Company Names
+
+- **Live Board Promoted to Official** — Removes `BETA` badges and experimental
+  copy from `/intraday` and renames the navbar label to **Live Board** (keeping
+  `/intraday` and `INTRADAY_BETA_ENABLED` as a backward-compatible kill-switch).
+- **Intraday Search Precision** — Switches company and sector search to
+  word-prefix matching with exact-ticker prioritization on both backend and
+  frontend (fixing false positives such as `VIC` matching `"Services"`).
+- **Company Names Everywhere** — Displays company names alongside tickers in the
+  Intraday ticker drawer, Market Heatmap tooltips, ticker detail drawers, and
+  Fundamentals (Ratios & Financial Statements) with overflow-safe truncation.
 
 ## Layout
 

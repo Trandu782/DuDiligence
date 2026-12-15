@@ -63,6 +63,7 @@ def build_universe_row(
     return UniverseRow(
         ticker=ticker,
         exchange=record.exchange.strip().upper(),
+        name=record.name,
         sector=sector_by_ticker.get(ticker),
         index_memberships=frozenset(membership.get(ticker, set())),
         adtv_median=liquidity_record.adtv_median if liquidity_record else None,

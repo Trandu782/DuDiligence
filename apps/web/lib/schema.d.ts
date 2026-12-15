@@ -233,7 +233,7 @@ export interface paths {
         };
         /**
          * Get Intraday Board
-         * @description Return the filtered/sorted 499-ticker live board and pre-aggregated analytics blocks.
+         * @description Return the filtered/sorted live board and pre-aggregated analytics blocks.
          */
         get: operations["get_intraday_board_api_v1_intraday_board_get"];
         put?: never;
@@ -1808,6 +1808,8 @@ export interface components {
         FinancialStatementsResponse: {
             /** Available Period Types */
             available_period_types?: ("annual" | "quarter")[];
+            /** Company Name */
+            company_name?: string | null;
             /** Data As Of */
             data_as_of?: string | null;
             /** Line Items */
@@ -2102,6 +2104,8 @@ export interface components {
         FundamentalsComparison: {
             /** Available Periods */
             available_periods?: components["schemas"]["AvailablePeriod"][];
+            /** Company Name */
+            company_name?: string | null;
             /** Data As Of */
             data_as_of?: string | null;
             /**
@@ -2194,6 +2198,8 @@ export interface components {
             change_percent?: number | null;
             /** Close Price */
             close_price?: number | null;
+            /** Company Name */
+            company_name?: string | null;
             /** Exchange */
             exchange: string;
             /** Market Cap */
@@ -2521,7 +2527,7 @@ export interface components {
         };
         /**
          * IntradayStatusResponse
-         * @description Health and freshness metadata for the BETA intraday engine.
+         * @description Health and freshness metadata for the intraday engine.
          */
         IntradayStatusResponse: {
             /** As Of */

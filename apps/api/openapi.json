@@ -1904,6 +1904,17 @@
             "title": "Available Period Types",
             "type": "array"
           },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
           "data_as_of": {
             "anyOf": [
               {
@@ -2510,6 +2521,17 @@
             "title": "Available Periods",
             "type": "array"
           },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
           "data_as_of": {
             "anyOf": [
               {
@@ -2736,6 +2758,17 @@
               }
             ],
             "title": "Close Price"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
           },
           "exchange": {
             "title": "Exchange",
@@ -3604,7 +3637,7 @@
         "type": "object"
       },
       "IntradayStatusResponse": {
-        "description": "Health and freshness metadata for the BETA intraday engine.",
+        "description": "Health and freshness metadata for the intraday engine.",
         "properties": {
           "as_of": {
             "anyOf": [
@@ -8989,7 +9022,7 @@
     },
     "/api/v1/intraday/board": {
       "get": {
-        "description": "Return the filtered/sorted 499-ticker live board and pre-aggregated analytics blocks.",
+        "description": "Return the filtered/sorted live board and pre-aggregated analytics blocks.",
         "operationId": "get_intraday_board_api_v1_intraday_board_get",
         "parameters": [
           {

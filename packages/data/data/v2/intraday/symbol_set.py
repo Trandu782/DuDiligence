@@ -44,8 +44,8 @@ class UniverseSymbolSet:
             deduped[sym] = SymbolMeta(
                 symbol=sym,
                 exchange=meta.exchange.strip().upper() or "HOSE",
-                sector=meta.sector.strip() if meta.sector else None,
-                company_name=meta.company_name.strip() if meta.company_name else None,
+                sector=meta.sector.strip() or None if meta.sector else None,
+                company_name=meta.company_name.strip() or None if meta.company_name else None,
             )
         ordered_symbols = tuple(sorted(deduped.keys()))
         exchanges = frozenset(m.exchange for m in deduped.values() if m.exchange)
@@ -69,18 +69,12 @@ def load_universe_symbol_set(session_factory: sessionmaker[Session]) -> Universe
         include_price_bases=False,
         include_history_starts=False,
     )
-    name_by_ticker = {
-        record.ticker.strip().upper(): (
-            record.name.strip() if record.name and record.name.strip() else None
-        )
-        for record in snapshot.master
-    }
     metas = [
         SymbolMeta(
             symbol=row.ticker,
             exchange=row.exchange,
             sector=row.sector,
-            company_name=name_by_ticker.get(row.ticker.strip().upper()),
+            company_name=row.name,
         )
         for row in snapshot.rows
     ]

@@ -54,7 +54,10 @@ export function SectorAnalysis() {
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showScatter, setShowScatter] = useState(false);
-  const [inspectedTicker, setInspectedTicker] = useState<string | null>(null);
+  const [inspected, setInspected] = useState<{
+    symbol: string;
+    companyName?: string | null;
+  } | null>(null);
 
   const {
     benchmark,
@@ -215,7 +218,7 @@ export function SectorAnalysis() {
 
       <MarketHeatmap
         sectorWindow={data?.window ?? null}
-        onSelectTicker={setInspectedTicker}
+        onSelectTicker={(ticker, companyName) => setInspected({ symbol: ticker, companyName })}
       />
 
       {viewState === "loading" && (
@@ -254,7 +257,7 @@ export function SectorAnalysis() {
             sortKey={sortKey}
             sortDirection={sortDirection}
             onSort={handleSort}
-            onSelectTicker={setInspectedTicker}
+            onSelectTicker={(ticker) => setInspected({ symbol: ticker })}
           />
 
           <div className="flex flex-wrap items-center gap-3">
@@ -342,8 +345,9 @@ export function SectorAnalysis() {
       )}
 
       <TickerDetailDrawer
-        symbol={inspectedTicker}
-        onClose={() => setInspectedTicker(null)}
+        symbol={inspected?.symbol ?? null}
+        companyName={inspected?.companyName ?? null}
+        onClose={() => setInspected(null)}
         preset={preset}
       />
     </section>
