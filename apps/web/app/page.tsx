@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { Badge } from "@/components/ui/Badge";
 import { ArrowUpRightIcon } from "@/components/ui/Icons";
+import { isIntradayBetaEnabled } from "@/lib/intraday";
+import { isStrategyLabBetaEnabled } from "@/lib/strategy-lab/feature";
 
 type Health =
   | { kind: "loading" }
@@ -16,7 +19,14 @@ interface HealthPayload {
   version: string;
 }
 
-const WORKFLOWS = [
+interface WorkflowItem {
+  href: string;
+  title: string;
+  description: string;
+  beta?: boolean;
+}
+
+const WORKFLOWS: WorkflowItem[] = [
   {
     href: "/portfolio",
     title: "Portfolio",
@@ -53,6 +63,27 @@ const WORKFLOWS = [
     description:
       "Translate target weights into 100-share HOSE/HNX lot orders with brokerage fees and sell tax.",
   },
+  ...(isStrategyLabBetaEnabled()
+    ? [
+        {
+          href: "/strategy-lab",
+          title: "Strategy Lab",
+          beta: true,
+          description:
+            "Backtest rules-based factor, momentum, and DCA strategies across the V2 universe.",
+        },
+      ]
+    : []),
+  ...(isIntradayBetaEnabled()
+    ? [
+        {
+          href: "/intraday",
+          title: "Live Board",
+          description:
+            "Monitor real-time Vietnam market quotes, breadth, foreign flow, and 1-minute intraday charts.",
+        },
+      ]
+    : []),
 ];
 
 export default function HomePage() {
@@ -114,7 +145,7 @@ export default function HomePage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {WORKFLOWS.map((item) => (
           <Link
             key={item.href}
@@ -123,10 +154,17 @@ export default function HomePage() {
           >
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-medium text-fg">{item.title}</h2>
+                <div className="flex min-w-0 items-center gap-2">
+                  <h2 className="text-base font-medium text-fg">{item.title}</h2>
+                  {item.beta && (
+                    <Badge tone="accent" className="px-1.5 py-0.5 text-[10px] leading-none">
+                      BETA
+                    </Badge>
+                  )}
+                </div>
                 <ArrowUpRightIcon
                   size={16}
-                  className="text-fg-muted transition-colors duration-150 ease-unslop group-hover:text-fg"
+                  className="shrink-0 text-fg-muted transition-colors duration-150 ease-unslop group-hover:text-fg"
                 />
               </div>
               <p className="text-sm leading-5 text-fg-secondary">{item.description}</p>
