@@ -41,9 +41,9 @@ export function FundamentalsAnalysis() {
         />
 
         <div
-          role="tablist"
+          role="group"
           aria-label="Fundamentals view"
-          className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-hairline bg-raised p-1"
+          className="inline-flex flex-wrap items-center gap-0.5 rounded-full border border-hairline bg-raised/70 p-0.5"
         >
           {SUBCATEGORIES.map((tab) => {
             const active = tab.id === category;
@@ -51,12 +51,11 @@ export function FundamentalsAnalysis() {
               <button
                 key={tab.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 onClick={() => setCategory(tab.id)}
-                className={`min-h-[36px] rounded-md px-3.5 text-xs font-medium transition-colors duration-150 ease-unslop focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent md:min-h-[32px] ${
+                className={`min-h-[32px] md:min-h-[28px] rounded-full px-3 text-xs font-medium transition-colors duration-150 ease-unslop focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   active
-                    ? "border border-hairline bg-surface text-fg"
+                    ? "border border-hairline bg-surface text-fg shadow-sm"
                     : "border border-transparent text-fg-secondary hover:text-fg"
                 }`}
               >

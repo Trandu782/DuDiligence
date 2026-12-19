@@ -7,8 +7,7 @@ import { useState } from "react";
 
 import { DataFreshnessBadge } from "@/components/DataFreshnessBadge";
 import { Badge } from "@/components/ui/Badge";
-import { MenuIcon, XIcon } from "@/components/ui/Icons";
-import { isIntradayBetaEnabled } from "@/lib/intraday";
+import { MenuIcon, SettingsIcon, XIcon } from "@/components/ui/Icons";
 import { isStrategyLabBetaEnabled } from "@/lib/strategy-lab/feature";
 
 interface NavItem {
@@ -18,13 +17,9 @@ interface NavItem {
 }
 
 const baseLinks: NavItem[] = [
+  { href: "/market", label: "Market" },
   { href: "/portfolio", label: "Portfolio" },
-  { href: "/pnl", label: "P&L" },
   { href: "/optimize", label: "Optimize" },
-  { href: "/sector", label: "Sector" },
-  { href: "/risk", label: "Risk" },
-  { href: "/rebalance", label: "Rebalance" },
-  { href: "/settings", label: "Settings" },
 ];
 
 const links: NavItem[] = [
@@ -32,14 +27,13 @@ const links: NavItem[] = [
   ...(isStrategyLabBetaEnabled()
     ? [{ href: "/strategy-lab", label: "Strategy Lab", beta: true }]
     : []),
-  ...(isIntradayBetaEnabled()
-    ? [{ href: "/intraday", label: "Live Board" }]
-    : []),
 ];
 
 export function Nav() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const settingsActive =
+    pathname === "/settings" || pathname.startsWith("/settings/");
 
   return (
     <header className="sticky top-0 z-30 border-b border-hairline bg-page/90 pt-[env(safe-area-inset-top)] backdrop-blur-sm">
@@ -96,6 +90,20 @@ export function Nav() {
           <div className="hidden sm:block">
             <DataFreshnessBadge />
           </div>
+          <Link
+            href="/settings"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Settings"
+            title="Settings"
+            aria-current={settingsActive ? "page" : undefined}
+            className={`inline-flex h-11 w-11 md:h-9 md:w-9 items-center justify-center rounded-lg md:rounded-md border transition-colors duration-150 ease-unslop focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page ${
+              settingsActive
+                ? "border-strong bg-raised text-fg"
+                : "border-transparent text-fg-secondary hover:bg-raised/60 hover:text-fg"
+            }`}
+          >
+            <SettingsIcon size={17} />
+          </Link>
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
@@ -141,6 +149,21 @@ export function Nav() {
               );
             })}
           </ul>
+          <div className="mt-2 border-t border-hairline pt-2">
+            <Link
+              href="/settings"
+              onClick={() => setMobileOpen(false)}
+              aria-current={settingsActive ? "page" : undefined}
+              className={`flex min-h-[44px] items-center gap-2.5 rounded-lg px-3 text-sm transition-colors duration-150 ease-unslop ${
+                settingsActive
+                  ? "bg-raised font-medium text-fg"
+                  : "text-fg-secondary hover:bg-raised/60 hover:text-fg"
+              }`}
+            >
+              <SettingsIcon size={16} />
+              <span>Settings</span>
+            </Link>
+          </div>
           <div className="mt-3 border-t border-hairline pt-3 sm:hidden">
             <DataFreshnessBadge />
           </div>

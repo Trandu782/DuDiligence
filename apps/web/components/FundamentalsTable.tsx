@@ -90,21 +90,20 @@ export function FundamentalsTable({
 
         {categories.length > 1 && (
           <div
-            role="tablist"
+            role="group"
             aria-label="Filter ratios by category"
-            className="flex flex-wrap items-center gap-1 rounded-lg border border-hairline bg-raised p-1"
+            className="flex flex-wrap items-center gap-1.5"
           >
             <button
               type="button"
-              role="tab"
-              aria-selected={activeCategory === "all"}
+              aria-pressed={activeCategory === "all"}
               onClick={() => setSelectedCategory("all")}
               className={`${
-                isDrawer ? "min-h-[32px] md:min-h-[28px] px-2.5" : "min-h-[36px] md:min-h-[32px] px-3"
-              } rounded-md text-xs font-medium transition-colors duration-150 ease-unslop focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                isDrawer ? "min-h-[28px] md:min-h-[26px] px-2.5" : "min-h-[32px] md:min-h-[28px] px-2.5"
+              } rounded-full border text-xs font-medium transition-colors duration-150 ease-unslop focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 activeCategory === "all"
-                  ? "border border-hairline bg-surface text-fg"
-                  : "border border-transparent text-fg-secondary hover:text-fg"
+                  ? "border-accent/35 bg-accent-subtle text-accent-ink"
+                  : "border-hairline bg-transparent text-fg-secondary hover:border-strong hover:text-fg"
               }`}
             >
               All ({ratios.length})
@@ -115,15 +114,14 @@ export function FundamentalsTable({
                 <button
                   key={group.category}
                   type="button"
-                  role="tab"
-                  aria-selected={selected}
+                  aria-pressed={selected}
                   onClick={() => setSelectedCategory(group.category)}
                   className={`${
-                    isDrawer ? "min-h-[32px] md:min-h-[28px] px-2.5" : "min-h-[36px] md:min-h-[32px] px-3"
-                  } rounded-md text-xs font-medium transition-colors duration-150 ease-unslop focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    isDrawer ? "min-h-[28px] md:min-h-[26px] px-2.5" : "min-h-[32px] md:min-h-[28px] px-2.5"
+                  } rounded-full border text-xs font-medium transition-colors duration-150 ease-unslop focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     selected
-                      ? "border border-hairline bg-surface text-fg"
-                      : "border border-transparent text-fg-secondary hover:text-fg"
+                      ? "border-accent/35 bg-accent-subtle text-accent-ink"
+                      : "border-hairline bg-transparent text-fg-secondary hover:border-strong hover:text-fg"
                   }`}
                 >
                   {group.categoryLabel}

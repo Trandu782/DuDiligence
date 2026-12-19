@@ -108,9 +108,9 @@ export function FinancialStatementsDetail({
     <Card className={isDrawer ? "space-y-3 p-3.5" : "space-y-3 p-4"}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
-          role="tablist"
+          role="group"
           aria-label="Financial statement type"
-          className="flex flex-wrap items-center gap-1 rounded-lg border border-hairline bg-raised p-1"
+          className="inline-flex flex-wrap items-center gap-0.5 rounded-full border border-hairline bg-raised/70 p-0.5"
         >
           {STATEMENT_TAB_OPTIONS.map((tab) => {
             const active = tab.id === statementType;
@@ -118,16 +118,15 @@ export function FinancialStatementsDetail({
               <button
                 key={tab.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 onClick={() => setStatementType(tab.id)}
                 className={`${
                   isDrawer
-                    ? "min-h-[32px] md:min-h-[28px] px-2.5"
-                    : "min-h-[36px] md:min-h-[32px] px-3"
-                } rounded-md text-xs font-medium transition-colors duration-150 ease-unslop focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    ? "min-h-[28px] md:min-h-[26px] px-2.5"
+                    : "min-h-[32px] md:min-h-[28px] px-3"
+                } rounded-full text-xs font-medium transition-colors duration-150 ease-unslop focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   active
-                    ? "border border-hairline bg-surface text-fg"
+                    ? "border border-hairline bg-surface text-fg shadow-sm"
                     : "border border-transparent text-fg-secondary hover:text-fg"
                 }`}
               >

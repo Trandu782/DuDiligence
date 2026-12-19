@@ -275,16 +275,11 @@ export function PortfolioBuilder() {
 
   return (
     <section className="space-y-6">
-      <div className="space-y-2">
-        <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.015em] text-fg">
-          Portfolio
-        </h1>
-        <p className="max-w-3xl text-sm leading-6 text-fg-secondary">
-          Enter the stocks you hold (and the ones you want to hold) once. Every other page
-          uses this portfolio, so you never retype your holdings. A holding with zero shares
-          is a wishlist ticker.
-        </p>
-      </div>
+      <p className="max-w-3xl text-sm leading-6 text-fg-secondary">
+        Enter the stocks you hold (and the ones you want to hold) once. Every other page
+        uses this portfolio, so you never retype your holdings. A holding with zero shares
+        is a wishlist ticker.
+      </p>
 
       <div className="flex flex-wrap items-center gap-2">
         <input
@@ -486,7 +481,7 @@ export function PortfolioBuilder() {
 
       <p className="text-xs text-fg-muted">
         Values update automatically and feed the{" "}
-        <Link href="/pnl" className="text-accent-ink hover:underline">
+        <Link href="/portfolio/pnl" className="text-accent-ink hover:underline">
           P&amp;L
         </Link>
         {", "}
@@ -494,11 +489,11 @@ export function PortfolioBuilder() {
           Optimize
         </Link>
         {", "}
-        <Link href="/risk" className="text-accent-ink hover:underline">
+        <Link href="/optimize/risk" className="text-accent-ink hover:underline">
           Risk
         </Link>{" "}
         and{" "}
-        <Link href="/rebalance" className="text-accent-ink hover:underline">
+        <Link href="/portfolio/rebalance" className="text-accent-ink hover:underline">
           Rebalance
         </Link>{" "}
         pages. Decision support only, not financial advice.

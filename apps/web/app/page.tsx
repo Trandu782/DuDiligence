@@ -28,40 +28,23 @@ interface WorkflowItem {
 
 const WORKFLOWS: WorkflowItem[] = [
   {
+    href: "/market",
+    title: "Market",
+    description: isIntradayBetaEnabled()
+      ? "Monitor the real-time Live Board, sector relative performance, betas, and fundamental scorecards."
+      : "Compare sector relative performance, market betas, and fundamental scorecards.",
+  },
+  {
     href: "/portfolio",
     title: "Portfolio",
     description:
-      "Enter holdings, share counts, average cost, and cash once to feed every calculation.",
-  },
-  {
-    href: "/pnl",
-    title: "P&L",
-    description:
-      "Track unrealized profit and loss, sell-cost impact, and return versus VN-Index.",
+      "Manage holdings and cash once, track P&L versus VN-Index, and rebalance in 100-share lots.",
   },
   {
     href: "/optimize",
     title: "Optimize",
     description:
-      "Filter a ticker universe and compute the efficient frontier, Max Sharpe, and Min Variance mixes.",
-  },
-  {
-    href: "/sector",
-    title: "Sector",
-    description:
-      "Compare sector relative performance, market betas, and fundamental scorecards.",
-  },
-  {
-    href: "/risk",
-    title: "Risk",
-    description:
-      "Inspect drawdowns, VaR, CVaR, Sharpe, and correlation across up to four portfolios.",
-  },
-  {
-    href: "/rebalance",
-    title: "Rebalance",
-    description:
-      "Translate target weights into 100-share HOSE/HNX lot orders with brokerage fees and sell tax.",
+      "Filter a ticker universe, compute the efficient frontier, and compare risk across portfolios.",
   },
   ...(isStrategyLabBetaEnabled()
     ? [
@@ -71,16 +54,6 @@ const WORKFLOWS: WorkflowItem[] = [
           beta: true,
           description:
             "Backtest rules-based factor, momentum, and DCA strategies across the V2 universe.",
-        },
-      ]
-    : []),
-  ...(isIntradayBetaEnabled()
-    ? [
-        {
-          href: "/intraday",
-          title: "Live Board",
-          description:
-            "Monitor real-time Vietnam market quotes, breadth, foreign flow, and 1-minute intraday charts.",
         },
       ]
     : []),
@@ -145,7 +118,7 @@ export default function HomePage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {WORKFLOWS.map((item) => (
           <Link
             key={item.href}

@@ -164,24 +164,29 @@ export function IntradayWorkspace() {
   useEffect(() => {
     if (!autoPollActive || pollIntervalSeconds === null) return;
     let cancelled = false;
+    let pollController: AbortController | null = null;
     const id = setInterval(() => {
       if (cancelled) return;
-      void fetchIntradayBoard({})
+      pollController?.abort();
+      pollController = new AbortController();
+      const { signal } = pollController;
+      void fetchIntradayBoard({}, signal)
         .then((nextBoard) => {
-          if (!cancelled) {
+          if (!cancelled && !signal.aborted) {
             applyBoardPayload(nextBoard);
             setError(null);
           }
         })
         .catch((err: unknown) => {
-          if (!cancelled) {
-            setError(err instanceof Error ? err.message : "Intraday poll failed");
-          }
+          if (cancelled || signal.aborted) return;
+          if (err instanceof Error && err.name === "AbortError") return;
+          setError(err instanceof Error ? err.message : "Intraday poll failed");
         });
     }, pollIntervalSeconds * 1000);
 
     return () => {
       cancelled = true;
+      pollController?.abort();
       clearInterval(id);
     };
   }, [autoPollActive, pollIntervalSeconds, applyBoardPayload]);
@@ -233,7 +238,7 @@ export function IntradayWorkspace() {
     return (
       <Card className="space-y-2">
         <div className="flex items-center gap-2">
-          <h1 className="text-lg font-medium text-fg">Intraday Engine Disabled</h1>
+          <h2 className="text-lg font-medium text-fg">Intraday Engine Disabled</h2>
         </div>
         <p className="text-sm text-fg-secondary">
           The intraday live board is disabled in this frontend build (
@@ -249,7 +254,7 @@ export function IntradayWorkspace() {
       <div className="space-y-4">
         <Card className="border-accent/25 bg-accent-subtle/40 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-lg font-medium text-fg">Intraday Live Board</h1>
+            <h2 className="text-lg font-medium text-fg">Intraday Live Board</h2>
           </div>
           <p className="text-sm text-fg-secondary">
             The backend intraday engine is currently disabled (
@@ -282,9 +287,9 @@ export function IntradayWorkspace() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-medium tracking-tight text-fg">
+              <h2 className="text-xl font-medium tracking-tight text-fg">
                 Real-Time Intraday Board
-              </h1>
+              </h2>
               <Badge tone={isProvisional ? "warn" : "positive"}>
                 {isProvisional ? "Provisional" : "Settled"}
               </Badge>
