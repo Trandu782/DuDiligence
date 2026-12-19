@@ -54,6 +54,8 @@ class IntradayQuote(BaseModel):
     exchange: str
     sector: str | None = None
     company_name: str | None = None
+    market_cap: float | None = None
+    is_vn30: bool = False
     ref_price: float
     ceiling_price: float
     floor_price: float

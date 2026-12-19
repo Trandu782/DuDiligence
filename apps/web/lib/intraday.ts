@@ -35,6 +35,8 @@ export interface IntradayQuote {
   exchange: string;
   sector: string | null;
   company_name?: string | null;
+  market_cap?: number | null;
+  is_vn30?: boolean;
   ref_price: number;
   ceiling_price: number;
   floor_price: number;
@@ -639,4 +641,77 @@ export function detectIndexFlashes(
     flashes[idx.code] = idx.value > previous ? "up" : "down";
   }
   return flashes;
+}
+
+export type IntradayHeatmapUniverse = "top100" | "vn30";
+export type IntradayHeatmapSizeBy = "market_cap" | "total_value";
+
+export interface IntradayHeatmapTickerItem {
+  ticker: string;
+  exchange: string;
+  sector: string;
+  company_name: string | null;
+  market_cap: number;
+  close_price: number | null;
+  change_percent: number | null;
+  volume: number | null;
+  value: number | null;
+}
+
+/**
+ * Select and map live intraday quotes into heatmap tiles matching `HeatmapTickerItem`.
+ * Decoupled from `apps/web/lib/api.ts` so intraday stays isolated.
+ */
+export function selectIntradayHeatmapItems(
+  items: readonly IntradayQuote[],
+  universe: IntradayHeatmapUniverse,
+  sizeBy: IntradayHeatmapSizeBy = "market_cap",
+): IntradayHeatmapTickerItem[] {
+  const candidates: Array<{ quote: IntradayQuote; cap: number }> = [];
+
+  if (universe === "vn30") {
+    for (const q of items) {
+      if (q.is_vn30 !== true) continue;
+      const cap =
+        q.market_cap !== null &&
+        q.market_cap !== undefined &&
+        Number.isFinite(q.market_cap) &&
+        q.market_cap > 0
+          ? q.market_cap
+          : 1.0;
+      candidates.push({ quote: q, cap });
+    }
+    candidates.sort((a, b) => b.cap - a.cap || a.quote.symbol.localeCompare(b.quote.symbol));
+  } else {
+    for (const q of items) {
+      if (
+        q.market_cap === null ||
+        q.market_cap === undefined ||
+        !Number.isFinite(q.market_cap) ||
+        q.market_cap <= 0
+      ) {
+        continue;
+      }
+      candidates.push({ quote: q, cap: q.market_cap });
+    }
+    candidates.sort((a, b) => b.cap - a.cap || a.quote.symbol.localeCompare(b.quote.symbol));
+    candidates.splice(100);
+  }
+
+  return candidates.map(({ quote: q, cap }) => ({
+    ticker: q.symbol,
+    exchange: q.exchange,
+    sector: q.sector?.trim() || "Other",
+    company_name: q.company_name ?? null,
+    market_cap:
+      sizeBy === "total_value"
+        ? Number.isFinite(q.total_value)
+          ? Math.max(q.total_value, 0)
+          : 0
+        : cap,
+    close_price: q.effective_price,
+    change_percent: q.change_pct,
+    volume: q.total_volume,
+    value: q.total_value,
+  }));
 }

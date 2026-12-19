@@ -3473,6 +3473,11 @@
             "title": "Is Provisional",
             "type": "boolean"
           },
+          "is_vn30": {
+            "default": false,
+            "title": "Is Vn30",
+            "type": "boolean"
+          },
           "last_price": {
             "title": "Last Price",
             "type": "number"
@@ -3480,6 +3485,17 @@
           "low_price": {
             "title": "Low Price",
             "type": "number"
+          },
+          "market_cap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market Cap"
           },
           "matched_volume": {
             "title": "Matched Volume",

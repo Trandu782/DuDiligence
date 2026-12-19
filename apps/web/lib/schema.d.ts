@@ -2458,10 +2458,17 @@ export interface components {
             high_price: number;
             /** Is Provisional */
             is_provisional: boolean;
+            /**
+             * Is Vn30
+             * @default false
+             */
+            is_vn30: boolean;
             /** Last Price */
             last_price: number;
             /** Low Price */
             low_price: number;
+            /** Market Cap */
+            market_cap?: number | null;
             /** Matched Volume */
             matched_volume: number;
             /** Ref Price */

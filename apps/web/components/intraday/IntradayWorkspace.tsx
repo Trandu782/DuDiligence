@@ -28,6 +28,7 @@ import {
 
 import { IntradayBoardTable } from "./IntradayBoardTable";
 import { IntradayIndicesStrip } from "./IntradayIndicesStrip";
+import { IntradayMarketHeatmap } from "./IntradayMarketHeatmap";
 import { IntradaySectorStrip } from "./IntradaySectorStrip";
 import { IntradaySummaryCards } from "./IntradaySummaryCards";
 import { IntradayTickerDrawer } from "./IntradayTickerDrawer";
@@ -371,6 +372,15 @@ export function IntradayWorkspace() {
             sectors={board.blocks.sector_summary}
             selectedSector={selectedSector}
             onSelectSector={setSelectedSector}
+          />
+          <IntradayMarketHeatmap
+            items={board.items}
+            asOf={effectiveAsOf}
+            sessionPhase={currentPhase}
+            isProvisional={isProvisional}
+            flashes={flashes}
+            selectedSector={selectedSector}
+            onSelectSymbol={setSelectedSymbol}
           />
           <IntradayBoardTable
             items={board.items}

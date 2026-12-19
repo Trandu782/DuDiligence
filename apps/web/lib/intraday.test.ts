@@ -23,6 +23,7 @@ import {
   indexIntradayQuotes,
   isIntradayBetaEnabled,
   sanitizeVisibleIndices,
+  selectIntradayHeatmapItems,
   shouldAutoPoll,
   type IntradayIndexQuote,
   type IntradayQuote,
@@ -444,5 +445,74 @@ test("index formatters, flash detection, and visible index sanitization", () => 
       makeIdx("HNXINDEX", 228.0),
     ]),
     { VNINDEX: "up", VN30: "down" },
+  );
+});
+
+test("selectIntradayHeatmapItems handles top100, vn30 fallback, and sizeBy total_value", () => {
+  // 1. top100 excludes null/zero/negative market_cap, sorts desc cap then asc symbol, caps at 100
+  const many: IntradayQuote[] = Array.from({ length: 105 }, (_, i) =>
+    makeQuote({
+      symbol: `T${String(i).padStart(3, "0")}`,
+      market_cap: (i + 1) * 1_000_000_000_000,
+      total_value: (200 - i) * 1_000_000_000,
+      is_vn30: i % 10 === 0,
+      sector: i % 2 === 0 ? "Banks" : "  ",
+    }),
+  );
+  many.push(
+    makeQuote({ symbol: "ZERO", market_cap: 0 }),
+    makeQuote({ symbol: "NEG", market_cap: -5 }),
+    makeQuote({ symbol: "NULLCAP", market_cap: null }),
+    makeQuote({ symbol: "TIE_B", market_cap: 105_000_000_000_000 }),
+    makeQuote({ symbol: "TIE_A", market_cap: 105_000_000_000_000 }),
+  );
+
+  const top100 = selectIntradayHeatmapItems(many, "top100");
+  assert.equal(top100.length, 100);
+  // Highest cap tie (105T) breaks ascending by symbol: T104 < TIE_A < TIE_B
+  assert.deepEqual(
+    top100.slice(0, 3).map((item) => item.ticker),
+    ["T104", "TIE_A", "TIE_B"],
+  );
+  assert.ok(!top100.some((item) => ["ZERO", "NEG", "NULLCAP"].includes(item.ticker)));
+  assert.equal(top100[0].sector, "Banks");
+  assert.equal(top100[0].market_cap, 105_000_000_000_000);
+  // Whitespace-only sector normalizes to "Other"
+  const oddSector = top100.find((item) => item.ticker === "T103");
+  assert.equal(oddSector?.sector, "Other");
+
+  // 2. vn30 filters strictly to is_vn30 === true and falls back missing/zero cap to 1.0
+  const vn30Items = [
+    makeQuote({ symbol: "NON", is_vn30: false, market_cap: 999 }),
+    makeQuote({ symbol: "VCB", is_vn30: true, market_cap: 500 }),
+    makeQuote({ symbol: "MISS", is_vn30: true, market_cap: null }),
+    makeQuote({ symbol: "ZERO", is_vn30: true, market_cap: 0 }),
+  ];
+  const vn30 = selectIntradayHeatmapItems(vn30Items, "vn30");
+  assert.deepEqual(
+    vn30.map((item) => [item.ticker, item.market_cap]),
+    [
+      ["VCB", 500],
+      ["MISS", 1.0],
+      ["ZERO", 1.0],
+    ],
+  );
+
+  // 3. sizeBy = "total_value" keeps top100 selection while mapping market_cap to clamped total_value
+  const byValue = selectIntradayHeatmapItems(
+    [
+      makeQuote({ symbol: "AAA", market_cap: 200, total_value: -10 }),
+      makeQuote({ symbol: "BBB", market_cap: 100, total_value: 5000 }),
+      makeQuote({ symbol: "NOCAP", market_cap: null, total_value: 99999 }),
+    ],
+    "top100",
+    "total_value",
+  );
+  assert.deepEqual(
+    byValue.map((item) => [item.ticker, item.market_cap, item.value]),
+    [
+      ["AAA", 0, -10],
+      ["BBB", 5000, 5000],
+    ],
   );
 });

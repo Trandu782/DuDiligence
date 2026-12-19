@@ -28,9 +28,27 @@ def _ict(year: int, month: int, day: int, hour: int, minute: int, second: int = 
 def _sample_universe() -> UniverseSymbolSet:
     return UniverseSymbolSet.from_metas(
         [
-            SymbolMeta(symbol="VCB", exchange="HOSE", sector="Banks"),
-            SymbolMeta(symbol="FPT", exchange="HOSE", sector="Technology"),
-            SymbolMeta(symbol="SHB", exchange="HOSE", sector="Banks"),
+            SymbolMeta(
+                symbol="VCB",
+                exchange="HOSE",
+                sector="Banks",
+                market_cap=500_000_000_000_000.0,
+                is_vn30=True,
+            ),
+            SymbolMeta(
+                symbol="FPT",
+                exchange="HOSE",
+                sector="Technology",
+                market_cap=200_000_000_000_000.0,
+                is_vn30=True,
+            ),
+            SymbolMeta(
+                symbol="SHB",
+                exchange="HOSE",
+                sector="Banks",
+                market_cap=0.0,
+                is_vn30=False,
+            ),
             SymbolMeta(symbol="PVS", exchange="HNX", sector="Oil & Gas"),
         ]
     )
@@ -127,6 +145,14 @@ def test_reduce_snapshot_immutability_blocks_and_settlement() -> None:
     assert snap1.is_provisional is True
     assert snap1.provider_used == "vps"
     assert set(snap1.quotes.keys()) == {"VCB", "FPT", "SHB"}
+
+    # Verify market_cap and is_vn30 propagate from SymbolMeta onto IntradayQuote
+    assert snap1.quotes["VCB"].market_cap == 500_000_000_000_000.0
+    assert snap1.quotes["VCB"].is_vn30 is True
+    assert snap1.quotes["FPT"].market_cap == 200_000_000_000_000.0
+    assert snap1.quotes["FPT"].is_vn30 is True
+    assert snap1.quotes["SHB"].market_cap is None
+    assert snap1.quotes["SHB"].is_vn30 is False
 
     # Verify SHB did NOT drop to -100%
     assert snap1.quotes["SHB"].effective_price == 12000.0

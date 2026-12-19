@@ -158,9 +158,27 @@ def _sample_indices() -> list[RawIntradayIndexQuote]:
 def _sample_universe() -> UniverseSymbolSet:
     return UniverseSymbolSet.from_metas(
         [
-            SymbolMeta(symbol="VCB", exchange="HOSE", sector="Banks"),
-            SymbolMeta(symbol="FPT", exchange="HOSE", sector="Technology"),
-            SymbolMeta(symbol="PVS", exchange="HNX", sector="Oil & Gas"),
+            SymbolMeta(
+                symbol="VCB",
+                exchange="HOSE",
+                sector="Banks",
+                market_cap=500_000_000_000_000.0,
+                is_vn30=True,
+            ),
+            SymbolMeta(
+                symbol="FPT",
+                exchange="HOSE",
+                sector="Technology",
+                market_cap=200_000_000_000_000.0,
+                is_vn30=True,
+            ),
+            SymbolMeta(
+                symbol="PVS",
+                exchange="HNX",
+                sector="Oil & Gas",
+                market_cap=15_000_000_000_000.0,
+                is_vn30=False,
+            ),
         ]
     )
 
@@ -223,6 +241,13 @@ def test_intraday_endpoints_filtering_sorting_bars_and_refresh_cooldown(
         assert board["total_count"] == 3
         assert board["filtered_count"] == 3
         assert [item["symbol"] for item in board["items"]] == ["FPT", "VCB", "PVS"]
+        by_sym = {item["symbol"]: item for item in board["items"]}
+        assert by_sym["FPT"]["market_cap"] == 200_000_000_000_000.0
+        assert by_sym["FPT"]["is_vn30"] is True
+        assert by_sym["VCB"]["market_cap"] == 500_000_000_000_000.0
+        assert by_sym["VCB"]["is_vn30"] is True
+        assert by_sym["PVS"]["market_cap"] == 15_000_000_000_000.0
+        assert by_sym["PVS"]["is_vn30"] is False
         assert board["blocks"]["breadth"]["advancers"] == 2
         assert board["blocks"]["breadth"]["decliners"] == 1
         assert board["blocks"]["liquidity"]["total_volume"] == 3_500_000

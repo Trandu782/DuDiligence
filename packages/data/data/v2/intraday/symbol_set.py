@@ -23,6 +23,8 @@ class SymbolMeta:
     exchange: str
     sector: str | None = None
     company_name: str | None = None
+    market_cap: float | None = None
+    is_vn30: bool = False
 
 
 @dataclass(frozen=True)
@@ -46,6 +48,12 @@ class UniverseSymbolSet:
                 exchange=meta.exchange.strip().upper() or "HOSE",
                 sector=meta.sector.strip() or None if meta.sector else None,
                 company_name=meta.company_name.strip() or None if meta.company_name else None,
+                market_cap=(
+                    float(meta.market_cap)
+                    if meta.market_cap is not None and meta.market_cap > 0
+                    else None
+                ),
+                is_vn30=bool(meta.is_vn30),
             )
         ordered_symbols = tuple(sorted(deduped.keys()))
         exchanges = frozenset(m.exchange for m in deduped.values() if m.exchange)
@@ -75,6 +83,12 @@ def load_universe_symbol_set(session_factory: sessionmaker[Session]) -> Universe
             exchange=row.exchange,
             sector=row.sector,
             company_name=row.name,
+            market_cap=(
+                float(row.market_cap)
+                if row.market_cap is not None and row.market_cap > 0
+                else None
+            ),
+            is_vn30="VN30" in row.index_memberships,
         )
         for row in snapshot.rows
     ]
