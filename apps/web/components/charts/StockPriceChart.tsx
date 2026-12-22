@@ -552,10 +552,12 @@ export function StockPriceChart({
         );
         const visibleRange = resolveVisibleEodRange(stringCandles, visibleStart);
         if (visibleRange) {
-          chart.timeScale().setVisibleRange({
+          const ts = chart.timeScale();
+          ts.setVisibleRange({
             from: visibleRange.from as Time,
             to: visibleRange.to as Time,
           });
+          ts.scrollToPosition(0, false);
         } else {
           chart.timeScale().fitContent();
         }

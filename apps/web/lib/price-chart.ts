@@ -41,6 +41,7 @@ export interface DailyPriceBarInput {
   high: number;
   low: number;
   close: number;
+  adj_close?: number;
   volume: number;
 }
 
@@ -206,16 +207,23 @@ export function mapDailyPriceBars(
 
   for (const bar of bars) {
     const date = bar.date?.trim();
-    if (!date || !isValidOhlc(bar.open, bar.high, bar.low, bar.close)) {
+    const close =
+      typeof bar.adj_close === "number" && Number.isFinite(bar.adj_close) && bar.adj_close > 0
+        ? bar.adj_close
+        : bar.close;
+    if (!date || !isValidOhlc(bar.open, bar.high, bar.low, close)) {
       continue;
     }
+    const open = bar.open;
+    const high = Math.max(open, bar.high, close);
+    const low = Math.min(open, bar.low, close);
     const volume = Number.isFinite(bar.volume) && bar.volume > 0 ? bar.volume : 0;
     byDate.set(date, {
       time: date,
-      open: bar.open,
-      high: bar.high,
-      low: bar.low,
-      close: bar.close,
+      open,
+      high,
+      low,
+      close,
       volume,
     });
   }

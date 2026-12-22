@@ -123,3 +123,32 @@ test("resolveVisibleEodRange clamps to first bar on or after visibleStart", () =
   assert.equal(resolveVisibleEodRange(candles, "2026-12-23"), null);
   assert.equal(resolveVisibleEodRange([{ time: "2026-12-23" }], "2026-09-23"), null);
 });
+
+test("mapDailyPriceBars prefers adj_close for pre-split bars, clamps high/low, and feeds SMA", () => {
+  // 10-day series where the first bar is pre-split: raw close (200) is 2x adj_close (100)
+  const rawBars = Array.from({ length: 10 }, (_, i) => ({
+    date: `2026-01-${String(i + 1).padStart(2, "0")}`,
+    open: 102,
+    high: 103,
+    low: 101,
+    close: i === 0 ? 200 : 100,
+    adj_close: 100,
+    volume: 1000,
+  }));
+
+  const { candles, volumes } = mapDailyPriceBars(rawBars, { up: "UP", down: "DOWN" });
+
+  // Pre-split candle uses adj_close (100), not raw close (200)
+  assert.equal(candles[0].close, 100);
+  assert.equal(candles[0].open, 102);
+  // Clamped defensively: low <= min(open, low, close) and high >= max(open, high, close)
+  assert.equal(candles[0].low, 100);
+  assert.equal(candles[0].high, 103);
+  // Down candle (100 < 102) instead of false giant green candle (200 >= 102)
+  assert.equal(volumes[0].color, "DOWN");
+
+  // MA10 reflects adj_close (all 100 -> SMA 100), not inflated by raw close 200 (-> 110)
+  const sma10 = computeSma(candles, 10);
+  assert.equal(sma10.length, 1);
+  assert.equal(sma10[0].value, 100);
+});
