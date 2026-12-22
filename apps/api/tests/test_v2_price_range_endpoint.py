@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -32,13 +33,14 @@ def _weekdays(start: date, count: int) -> list[date]:
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch) -> Iterator[TestClient]:
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     monkeypatch.setenv("VNOPT_DATABASE_URL", f"sqlite:///{tmp_path / 'pr.db'}")
     monkeypatch.setenv("VNOPT_PROVIDER_ORDER", "kbs")
     get_settings.cache_clear()
     context = DataContext(
         get_settings(), http=StaticHttpClient({}), today_provider=lambda: TODAY
     )
+    assert context.engine is not None
     create_all(context.engine)
     data_pkg.set_context(context)
 
@@ -65,14 +67,16 @@ def client(tmp_path, monkeypatch) -> Iterator[TestClient]:
             )
             for idx, day in enumerate(days)
         ]
-        # Older SSI bar with split adjustment: close_raw = 2 * close_adj -> high/low scaled
-        fpt_bars[0] = AdjustedOHLCV(
-            date=days[0],
-            open=200_000.0,
-            high=240_000.0,
-            low=180_000.0,
-            close=100_000.0,
-            close_raw=200_000.0,
+        # In-window pre-ex-date SSI bar: open/high/low/close are already adjusted,
+        # while close_raw holds the unadjusted close (2x close_adj). high/low must
+        # NOT be rescaled a second time by close_adj / close_raw.
+        fpt_bars[-200] = AdjustedOHLCV(
+            date=days[-200],
+            open=90_000.0,
+            high=115_000.0,
+            low=85_000.0,
+            close=92_000.0,
+            close_raw=184_000.0,
             volume=500_000,
             source="ssi_statistics",
         )
@@ -118,8 +122,10 @@ def test_post_price_range_returns_windows_and_missing(client: TestClient) -> Non
     assert fpt["price_status"] == "ceiling"
     assert fpt["change_1d_pct"] == pytest.approx(7.0)
     assert fpt["windows"]["1y"]["sessions_used"] == 252
-    # Scaled historical high (240k * 0.5 = 120k) vs 107k ceiling -> 120k high, not 240k!
-    assert fpt["windows"]["1y"]["high"] == pytest.approx(107_000.0)
+    # Pre-ex-date SSI bar's high/low (115k/85k) are already adjusted and must not be
+    # double-scaled by close_adj / close_raw (which would yield 42.5k low and 107k high).
+    assert fpt["windows"]["1y"]["low"] == pytest.approx(85_000.0)
+    assert fpt["windows"]["1y"]["high"] == pytest.approx(115_000.0)
 
     pvs = body["items"][1]
     assert pvs["exchange"] == "HNX"

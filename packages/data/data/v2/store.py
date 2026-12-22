@@ -577,7 +577,11 @@ class V2Store:
         *,
         sessions: int = 253,
     ) -> tuple[dict[str, list[PriceRangeBar]], dict[str, str]]:
-        """Return up to the latest ``sessions`` adjusted bars and exchanges per ticker."""
+        """Return up to the latest ``sessions`` adjusted bars and exchanges per ticker.
+
+        ``high``, ``low``, and ``close_adj`` in ``v2_daily_prices`` are already stored
+        on the same adjusted basis, so they are returned directly without rescaling.
+        """
         unique = sorted({symbol.strip().upper() for symbol in symbols if symbol.strip()})
         if not unique:
             return {}, {}
@@ -589,7 +593,6 @@ class V2Store:
                 V2DailyPrice.high.label("high"),
                 V2DailyPrice.low.label("low"),
                 V2DailyPrice.close_adj.label("close_adj"),
-                V2DailyPrice.close_raw.label("close_raw"),
                 func.row_number()
                 .over(
                     partition_by=V2DailyPrice.symbol_code,
@@ -607,26 +610,20 @@ class V2Store:
                 ranked.c.high,
                 ranked.c.low,
                 ranked.c.close_adj,
-                ranked.c.close_raw,
             )
             .where(ranked.c.rn <= sessions)
             .order_by(ranked.c.symbol_code, ranked.c.date.asc())
         )
         bars_by_symbol: dict[str, list[PriceRangeBar]] = {}
-        for symbol_code, bar_date, high, low, close_adj, close_raw in self._session.execute(
+        for symbol_code, bar_date, high, low, close_adj in self._session.execute(
             bars_stmt
         ):
-            adj = float(close_adj)
-            if close_raw is not None and close_raw > 0.0 and adj > 0.0:
-                factor = adj / float(close_raw)
-            else:
-                factor = 1.0
             bars_by_symbol.setdefault(symbol_code.upper(), []).append(
                 PriceRangeBar(
                     date=bar_date,
-                    high=float(high) * factor,
-                    low=float(low) * factor,
-                    close=adj,
+                    high=float(high),
+                    low=float(low),
+                    close=float(close_adj),
                 )
             )
 
