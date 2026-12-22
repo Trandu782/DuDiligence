@@ -53,6 +53,8 @@ export interface IntradayQuote {
   foreign_buy_vol: number;
   foreign_sell_vol: number;
   foreign_net_vol: number;
+  bid_levels?: ReadonlyArray<readonly [number, number]>;
+  ask_levels?: ReadonlyArray<readonly [number, number]>;
   is_provisional: boolean;
   updated_at: string;
 }

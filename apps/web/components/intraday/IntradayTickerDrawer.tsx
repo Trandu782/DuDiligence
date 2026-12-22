@@ -1,39 +1,21 @@
 "use client";
 
-import { memo, useEffect, useState } from "react";
-import {
-  Area,
-  Bar,
-  CartesianGrid,
-  ComposedChart,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { memo, useEffect } from "react";
 
-import { TooltipBox } from "@/components/charts/TooltipBox";
+import { StockPriceChart } from "@/components/charts/StockPriceChart";
+import { IntradayOrderBook } from "@/components/intraday/IntradayOrderBook";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { XIcon } from "@/components/ui/Icons";
 import {
-  AXIS_TICK,
-  CHART_COLORS,
-  GRID_STROKE,
-} from "@/lib/chart-theme";
-import {
-  fetchIntradayBars,
   formatCompactShares,
   formatCompactVndValue,
-  formatMinuteTick,
   formatSignedChangePct,
   formatSignedCompactShares,
   formatSignedVnd,
   formatVndPrice,
   getPriceTone,
   type IntradayQuote,
-  type MinuteBar,
   type VnPriceTone,
 } from "@/lib/intraday";
 
@@ -45,43 +27,6 @@ const TONE_BADGE_MAP: Record<VnPriceTone, "accent" | "positive" | "negative" | "
   ref: "warn",
 };
 
-interface BarTooltipProps {
-  active?: boolean;
-  payload?: Array<{
-    payload?: {
-      timeLabel: string;
-      open: number;
-      high: number;
-      low: number;
-      close: number;
-      volume: number;
-      isProvisional: boolean;
-    };
-  }>;
-}
-
-function IntradayBarTooltip({ active, payload }: BarTooltipProps) {
-  const row = payload?.[0]?.payload;
-  if (!active || !row) return null;
-  return (
-    <TooltipBox>
-      <div className="flex items-center justify-between gap-3">
-        <span className="font-mono font-medium text-fg">{row.timeLabel}</span>
-        <span className="text-[10px] uppercase text-fg-muted">
-          {row.isProvisional ? "Provisional" : "Settled"}
-        </span>
-      </div>
-      <div className="mt-1 space-y-0.5 font-mono tabular-nums text-fg-secondary">
-        <p>Close: {formatVndPrice(row.close)} VND</p>
-        <p>
-          H/L: {formatVndPrice(row.high)} / {formatVndPrice(row.low)}
-        </p>
-        <p>Vol: {formatCompactShares(row.volume)} shs</p>
-      </div>
-    </TooltipBox>
-  );
-}
-
 export const IntradayTickerDrawer = memo(function IntradayTickerDrawer({
   quote,
   asOf,
@@ -91,10 +36,6 @@ export const IntradayTickerDrawer = memo(function IntradayTickerDrawer({
   asOf: string | null;
   onClose: () => void;
 }) {
-  const [bars, setBars] = useState<MinuteBar[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
   const symbol = quote?.symbol ?? null;
 
   useEffect(() => {
@@ -106,52 +47,12 @@ export const IntradayTickerDrawer = memo(function IntradayTickerDrawer({
     return () => window.removeEventListener("keydown", handleKey);
   }, [symbol, onClose]);
 
-  useEffect(() => {
-    if (!symbol) {
-      setBars([]);
-      setError(null);
-      return;
-    }
-    const controller = new AbortController();
-    setLoading(true);
-    setError(null);
-    fetchIntradayBars(symbol, controller.signal)
-      .then((res) => {
-        setBars(res.bars);
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        setError(err instanceof Error ? err.message : "Failed to load minute bars");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [symbol, asOf]);
-
   if (!quote) {
     return null;
   }
 
   const companyName = quote.company_name?.trim() || null;
   const tone = getPriceTone(quote);
-  const chartData = bars.map((bar) => ({
-    minuteTs: bar.minute_ts,
-    timeLabel: formatMinuteTick(bar.minute_ts),
-    open: bar.open,
-    high: bar.high,
-    low: bar.low,
-    close: bar.close,
-    volume: bar.volume,
-    isProvisional: bar.is_provisional,
-  }));
-
-  const lineStroke =
-    tone === "up" || tone === "ceiling"
-      ? CHART_COLORS.minVariance
-      : tone === "down" || tone === "floor"
-        ? CHART_COLORS.drawdown
-        : CHART_COLORS.tangency;
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="presentation">
@@ -262,93 +163,22 @@ export const IntradayTickerDrawer = memo(function IntradayTickerDrawer({
             </Card>
           </div>
 
-          {/* Current-session 1-minute chart */}
-          <Card compact className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-medium text-fg">Current-Session 1m Intraday</h3>
-              <span className="font-mono text-xs tabular-nums text-fg-muted">
-                {bars.length} {bars.length === 1 ? "bar" : "bars"}
-              </span>
-            </div>
+          {/* 3-level Bid / Ask Order Book */}
+          <IntradayOrderBook quote={quote} />
 
-            {error && <p className="text-xs text-negative">{error}</p>}
-
-            {!error && loading && bars.length === 0 && (
-              <p className="py-12 text-center text-xs text-fg-muted">
-                Loading 1-minute bars...
-              </p>
-            )}
-
-            {!error && !loading && chartData.length === 0 && (
-              <p className="py-12 text-center text-xs text-fg-muted">
-                No 1-minute bars recorded yet for the current session.
-              </p>
-            )}
-
-            {chartData.length > 0 && (
-              <div
-                role="img"
-                aria-label={`${quote.symbol} 1-minute intraday price and volume chart`}
-              >
-                <ResponsiveContainer width="100%" height={260}>
-                  <ComposedChart
-                    data={chartData}
-                    margin={{ top: 8, right: 12, bottom: 4, left: 4 }}
-                  >
-                    <CartesianGrid stroke={GRID_STROKE} strokeDasharray="3 3" />
-                    <XAxis
-                      dataKey="timeLabel"
-                      tick={AXIS_TICK}
-                      minTickGap={24}
-                      tickLine={false}
-                      axisLine={false}
-                    />
-                    <YAxis
-                      yAxisId="price"
-                      domain={["auto", "auto"]}
-                      tick={AXIS_TICK}
-                      tickFormatter={(v: number) => formatVndPrice(v)}
-                      width={56}
-                      tickLine={false}
-                      axisLine={false}
-                    />
-                    <YAxis
-                      yAxisId="vol"
-                      orientation="right"
-                      hide
-                      domain={[0, (max: number) => Math.max(max * 4, 1)]}
-                    />
-                    <Tooltip content={<IntradayBarTooltip />} />
-                    {quote.ref_price > 0 && (
-                      <ReferenceLine
-                        yAxisId="price"
-                        y={quote.ref_price}
-                        stroke={CHART_COLORS.tangency}
-                        strokeDasharray="4 4"
-                      />
-                    )}
-                    <Bar
-                      yAxisId="vol"
-                      dataKey="volume"
-                      fill={CHART_COLORS.cloud}
-                      fillOpacity={0.25}
-                      isAnimationActive={false}
-                    />
-                    <Area
-                      yAxisId="price"
-                      type="monotone"
-                      dataKey="close"
-                      stroke={lineStroke}
-                      strokeWidth={2}
-                      fill={lineStroke}
-                      fillOpacity={0.12}
-                      isAnimationActive={false}
-                    />
-                  </ComposedChart>
-                </ResponsiveContainer>
-              </div>
-            )}
+          {/* Shared Candlestick + Volume + MA Price Chart */}
+          <Card compact>
+            <StockPriceChart
+              symbol={quote.symbol}
+              defaultTimeframe="1d"
+              allowIntraday
+              refPrice={quote.ref_price}
+              refreshKey={asOf}
+              height={320}
+            />
           </Card>
+
+          {/* Layout boundary reserved for a future matched-orders tape section */}
         </div>
       </div>
     </div>

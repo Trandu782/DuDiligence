@@ -3414,9 +3414,45 @@
       "IntradayQuote": {
         "description": "Enriched, immutable intraday quote for one ticker in the 499-ticker universe.",
         "properties": {
+          "ask_levels": {
+            "default": [],
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Ask Levels",
+            "type": "array"
+          },
           "avg_price": {
             "title": "Avg Price",
             "type": "number"
+          },
+          "bid_levels": {
+            "default": [],
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Bid Levels",
+            "type": "array"
           },
           "ceiling_price": {
             "title": "Ceiling Price",

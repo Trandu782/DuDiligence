@@ -495,3 +495,33 @@ def test_reduce_snapshot_orders_indices_and_retains_on_failure() -> None:
     assert [idx.code for idx in snap2.indices] == ["VNINDEX", "VN30", "HNXINDEX", "UPCOMINDEX"]
     assert all(idx.is_provisional is False for idx in snap2.indices)
     assert snap2.indices[0].value == 1662.02
+
+
+def test_reduce_snapshot_preserves_bid_and_ask_order_book_levels() -> None:
+    universe = _sample_universe()
+    bids = ((49950.0, 12000), (49900.0, 25000), (49850.0, 8000))
+    asks = ((50000.0, 15000), (50050.0, 9000), (50100.0, 30000))
+    raw_quotes = [
+        RawIntradayQuote(
+            symbol="VCB",
+            ref_price=50000,
+            last_price=50000,
+            bid_levels=bids,
+            ask_levels=asks,
+        ),
+        RawIntradayQuote(symbol="FPT", ref_price=100000, last_price=100500),
+    ]
+
+    snap = reduce_snapshot(
+        None,
+        raw_quotes,
+        universe,
+        _ict(2026, 11, 25, 10, 0),
+        "CONTINUOUS_AM",
+        provider_used="vps",
+    )
+
+    assert snap.quotes["VCB"].bid_levels == bids
+    assert snap.quotes["VCB"].ask_levels == asks
+    assert snap.quotes["FPT"].bid_levels == ()
+    assert snap.quotes["FPT"].ask_levels == ()

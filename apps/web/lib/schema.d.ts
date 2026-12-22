@@ -2432,8 +2432,24 @@ export interface components {
          * @description Enriched, immutable intraday quote for one ticker in the 499-ticker universe.
          */
         IntradayQuote: {
+            /**
+             * Ask Levels
+             * @default []
+             */
+            ask_levels: [
+                number,
+                number
+            ][];
             /** Avg Price */
             avg_price: number;
+            /**
+             * Bid Levels
+             * @default []
+             */
+            bid_levels: [
+                number,
+                number
+            ][];
             /** Ceiling Price */
             ceiling_price: number;
             /** Change */

@@ -167,6 +167,24 @@ export function fetchSymbols(exchange?: string): Promise<SymbolListResponse> {
   return request<SymbolListResponse>(`/api/v1/symbols${query}`);
 }
 
+export type PriceBar = Schemas["PriceBar"];
+export type PriceSeries = Schemas["PriceSeries"];
+
+export function fetchPrices(
+  symbol: string,
+  params?: { start?: string; end?: string },
+  signal?: AbortSignal,
+): Promise<PriceSeries> {
+  const qs = new URLSearchParams();
+  if (params?.start) qs.set("start", params.start);
+  if (params?.end) qs.set("end", params.end);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return request<PriceSeries>(
+    `/api/v1/prices/${encodeURIComponent(symbol.trim().toUpperCase())}${suffix}`,
+    { signal },
+  );
+}
+
 export function fetchUniverseOptions(): Promise<UniverseOptions> {
   return request<UniverseOptions>("/api/v1/universe/options");
 }

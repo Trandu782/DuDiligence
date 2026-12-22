@@ -72,6 +72,8 @@ class IntradayQuote(BaseModel):
     foreign_buy_vol: int
     foreign_sell_vol: int
     foreign_net_vol: int
+    bid_levels: tuple[tuple[float, int], ...] = ()
+    ask_levels: tuple[tuple[float, int], ...] = ()
     is_provisional: bool
     updated_at: datetime
 

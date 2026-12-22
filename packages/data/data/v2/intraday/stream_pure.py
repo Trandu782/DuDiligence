@@ -190,6 +190,8 @@ def build_intraday_quote(
         foreign_buy_vol=max(0, raw.foreign_buy_vol),
         foreign_sell_vol=max(0, raw.foreign_sell_vol),
         foreign_net_vol=max(0, raw.foreign_buy_vol) - max(0, raw.foreign_sell_vol),
+        bid_levels=raw.bid_levels,
+        ask_levels=raw.ask_levels,
         is_provisional=is_provisional,
         updated_at=to_ict(now_ict),
     )

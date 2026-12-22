@@ -241,6 +241,32 @@ powered by `packages/core/core/backtest/` (pure `numpy`, `pandas`, `scipy`, and
   Intraday ticker drawer, Market Heatmap tooltips, ticker detail drawers, and
   Fundamentals (Ratios & Financial Statements) with overflow-safe truncation.
 
+### v3.0.8 — Grouped Navigation, Live Market Heatmap & Price-Range Fix
+
+- **Grouped Routes & Sub-Nav Tabs** — Reorganizes routes under `/market`
+  (`fundamentals`, `sectors`, `live`), `/optimize` (`optimize`, `risk`), and
+  `/portfolio` (`portfolio`, `pnl`, `rebalance`) with shared `SubNavTabs`,
+  plus home-page quick-access cards for **Strategy Lab** and **Live Board**
+  and UI/UX polish across tables and builders.
+- **Live Market Heatmap** — Propagates `market_cap` and `is_vn30` into live
+  `IntradayQuote` payloads and adds a board-poll-powered treemap on the
+  Live Board.
+- **Price-Range Bar Fix** — Removes double adjustment of historical `high`/`low`
+  bars in `V2Store`.
+
+### v3.0.9 — TradingView Price Chart & 3-Level Order Book
+
+- **Shared `lightweight-charts` Candlestick Chart** — Adds a reusable
+  candlestick + volume + toggleable `MA10`/`MA20`/`MA50` chart
+  (`StockPriceChart`) with crosshair OHLCV+MA legend, `1d`–`5y` timeframe
+  pills, 80-day MA lookback buffer, ICT/GMT+7 intraday formatting, and theme
+  sync, integrated into both **Market → Fundamentals** (`Price chart` pill) and
+  **Market → Live Board** (`IntradayTickerDrawer`).
+- **3-Level Bid / Ask Order Book** — Exposes `bid_levels` and `ask_levels` on
+  `IntradayQuote` from existing intraday providers through the reducer and API,
+  and renders a 3-row Bid/Ask ladder with proportional depth bars and Vietnam
+  price-color conventions (`IntradayOrderBook`) inside `IntradayTickerDrawer`.
+
 ## Layout
 
 ```

@@ -6,6 +6,31 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### v3.0.9
+
+- **Shared TradingView `lightweight-charts` Candlestick Price Chart**:
+  - Installed `lightweight-charts` (`5.4.0`) in `apps/web/package.json` and added `fetchPrices` (plus `PriceBar` and `PriceSeries` type exports) in `apps/web/lib/api.ts` calling `GET /api/v1/prices/{symbol}`.
+  - Added pure chart helpers in `apps/web/lib/price-chart.ts` (`computeEodDateRange` with an 80-calendar-day MA lookback buffer, `computeSma`, `mapDailyPriceBars`, `mapIntradayMinuteBars`, `formatIntradayChartTime` in ICT/GMT+7, and `resolveVisibleEodRange`) with unit tests in `apps/web/lib/price-chart.test.ts` (registered in `apps/web/package.json`).
+  - Created `apps/web/components/charts/StockPriceChart.tsx` with candlestick series, bottom-22% volume histogram, toggleable `MA10`/`MA20`/`MA50` lines, crosshair-synced OHLCV + MA legend, bottom timeframe pill bar (`1d` when `allowIntraday`, `1m`, `3m`, `6m`, `1y`, `3y`, `5y`), optional dashed reference price line for `1d`, theme observation (`matchMedia` + `MutationObserver`), `ResizeObserver`, and StrictMode-safe cleanup/abort handling.
+  - Integrated **Price chart** as a third pill in **Market → Fundamentals** (`apps/web/components/FundamentalsAnalysis.tsx`, `defaultTimeframe="3m"`, `height={440}`, hiding peer set when active) and replaced the Recharts 1-minute area chart in `apps/web/components/intraday/IntradayTickerDrawer.tsx` (`defaultTimeframe="1d"`, `allowIntraday`, `refPrice={quote.ref_price}`, `refreshKey={asOf}`, `height={320}`).
+- **3-Level Bid / Ask Order Book (`IntradayTickerDrawer`)**:
+  - Exposed `bid_levels` and `ask_levels` (`tuple[tuple[float, int], ...] = ()`) on `IntradayQuote` in `packages/data/data/v2/intraday/schemas.py` and forwarded them in `build_intraday_quote` (`packages/data/data/v2/intraday/stream_pure.py`).
+  - Regenerated `apps/api/openapi.json` and `apps/web/lib/schema.d.ts`, and added unit tests in `packages/data/tests/test_intraday_stream_pure.py` and `apps/api/tests/test_intraday_endpoint.py` verifying reduction defaults and `board`/`quotes` JSON serialization.
+  - Added optional `bid_levels` / `ask_levels` to `IntradayQuote` in `apps/web/lib/intraday.ts`, created `apps/web/components/intraday/IntradayOrderBook.tsx` (3-row Bid/Ask ladder with proportional depth bars, Vietnam price-color conventions via `getPriceTone`, and `"Order book unavailable (auction/closed)"` empty state), and mounted it between the metrics grid and price chart in `IntradayTickerDrawer.tsx` (leaving a clean layout boundary for a future matched-orders tape).
+
+### v3.0.8
+
+- **Navigation & Route Restructuring (`UI UX optimization`)**:
+  - Consolidated top-level navigation into grouped sub-route layouts with reusable `SubNavTabs.tsx`: `/market` (`/market/fundamentals`, `/market/sectors`, `/market/live`), `/optimize` (`/optimize`, `/optimize/risk`), and `/portfolio` (`/portfolio`, `/portfolio/pnl`, `/portfolio/rebalance`), while keeping legacy routes redirecting/compatible (`40ffb12`).
+  - Refined spacing, table density, and responsive layout polish across `Nav.tsx`, `PortfolioBuilder.tsx`, `FundamentalsAnalysis.tsx`, `FundamentalsTable.tsx`, `FinancialStatementsDetail.tsx`, and `IntradayWorkspace.tsx`.
+- **Live Market Heatmap (Powered by Board Poll)**:
+  - Propagated `market_cap` and `is_vn30` metadata from `SymbolMeta` through `IntradayQuote` (`packages/data/data/v2/intraday/symbol_set.py`, `schemas.py`, `stream_pure.py`) and regenerated `apps/api/openapi.json` and `apps/web/lib/schema.d.ts` (`131073c`).
+  - Added `apps/web/components/intraday/IntradayMarketHeatmap.tsx` and live heatmap selectors in `apps/web/lib/intraday.ts` (covered by `apps/web/lib/intraday.test.ts`, `test_intraday_stream_pure.py`, and `test_intraday_endpoint.py`).
+- **Home Page Quick-Access Cards**:
+  - Added **Strategy Lab** and **Live Board** quick-access cards to the home page (`apps/web/app/page.tsx`, `9d3172f`).
+- **Price-Range High/Low Double-Adjustment Fix**:
+  - Removed double adjustment of historical `high`/`low` bars in `V2Store.get_recent_price_range_bars` (`packages/data/data/v2/store.py`) and updated `apps/api/tests/test_v2_price_range_endpoint.py` (`9fb5818`).
+
 ### v3.0.7
 
 - **Real-Time Intraday Board Promoted to Official (`Live Board`)**:

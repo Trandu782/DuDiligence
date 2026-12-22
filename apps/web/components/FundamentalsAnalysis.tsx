@@ -2,19 +2,23 @@
 
 import { useState } from "react";
 
+import { StockPriceChart } from "@/components/charts/StockPriceChart";
+import { Card } from "@/components/ui/Card";
 import type { PeerVariant } from "@/lib/api";
 import { useAppStore } from "@/lib/app-store-context";
+import { isIntradayBetaEnabled } from "@/lib/intraday";
 
 import { Disclaimer } from "./Disclaimer";
 import { FinancialStatementsDetail } from "./FinancialStatementsDetail";
 import { FundamentalsControls } from "./FundamentalsControls";
 import { FundamentalsDetail } from "./FundamentalsDetail";
 
-type FundamentalsCategory = "ratios" | "statements";
+type FundamentalsCategory = "ratios" | "statements" | "chart";
 
 const SUBCATEGORIES: ReadonlyArray<{ id: FundamentalsCategory; label: string }> = [
   { id: "ratios", label: "Financial ratios" },
   { id: "statements", label: "Financial statements" },
+  { id: "chart", label: "Price chart" },
 ];
 
 export function FundamentalsAnalysis() {
@@ -72,8 +76,21 @@ export function FundamentalsAnalysis() {
           peerVariant={peerVariant}
           preset={v2Filter.preset}
         />
-      ) : (
+      ) : category === "statements" ? (
         <FinancialStatementsDetail symbol={symbol} />
+      ) : !symbol ? (
+        <p className="rounded-xl border border-dashed border-strong p-6 text-sm text-fg-muted">
+          Search for a ticker above to view its price chart.
+        </p>
+      ) : (
+        <Card>
+          <StockPriceChart
+            symbol={symbol}
+            defaultTimeframe="3m"
+            allowIntraday={isIntradayBetaEnabled()}
+            height={440}
+          />
+        </Card>
       )}
 
       <Disclaimer context="Fundamentals analysis" verb="is" />

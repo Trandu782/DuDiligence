@@ -470,3 +470,62 @@ def test_intraday_board_search_uses_word_prefix_and_prioritizes_exact_symbol(
         # Multi-token prefix match works across words in sector
         real_res = client.get("/api/v1/intraday/board", params={"search": "real est"}).json()
         assert [item["symbol"] for item in real_res["items"]] == ["VICI", "VIC"]
+
+
+def test_intraday_board_and_quotes_serialize_order_book_levels() -> None:
+    bids = ((49450.0, 12000), (49400.0, 8500), (49350.0, 20000))
+    asks = ((49500.0, 15000), (49550.0, 6000), (49600.0, 11000))
+    quotes = [
+        RawIntradayQuote(
+            symbol="VCB",
+            ref_price=48650,
+            ceiling_price=52000,
+            floor_price=45250,
+            last_price=49500,
+            total_volume=2_000_000,
+            total_value=99_000_000_000,
+            bid_levels=bids,
+            ask_levels=asks,
+        ),
+        RawIntradayQuote(
+            symbol="FPT",
+            ref_price=130000,
+            ceiling_price=139100,
+            floor_price=120900,
+            last_price=130500,
+            total_volume=500_000,
+            total_value=65_250_000_000,
+        ),
+    ]
+    universe = UniverseSymbolSet.from_metas(
+        [
+            SymbolMeta(symbol="VCB", exchange="HOSE", sector="Banks"),
+            SymbolMeta(symbol="FPT", exchange="HOSE", sector="Technology"),
+        ]
+    )
+    fixed_ict = datetime(2026, 11, 25, 10, 15, 0, tzinfo=VIETNAM_UTC_OFFSET)
+    poller = IntradayPoller(
+        settings=IntradaySettings(enabled=True, poll_interval_seconds=5.0),
+        symbol_set_loader=lambda: universe,
+        provider=FailoverIntradayProvider([_FakeBoardProvider(quotes)]),
+        clock=lambda: fixed_ict,
+    )
+    app = create_app()
+    app.state.intraday_poller = poller
+
+    expected_bids = [[49450.0, 12000], [49400.0, 8500], [49350.0, 20000]]
+    expected_asks = [[49500.0, 15000], [49550.0, 6000], [49600.0, 11000]]
+
+    with TestClient(app) as client:
+        board = client.get("/api/v1/intraday/board").json()
+        by_symbol = {item["symbol"]: item for item in board["items"]}
+        assert by_symbol["VCB"]["bid_levels"] == expected_bids
+        assert by_symbol["VCB"]["ask_levels"] == expected_asks
+        assert by_symbol["FPT"]["bid_levels"] == []
+        assert by_symbol["FPT"]["ask_levels"] == []
+
+        subset = client.get("/api/v1/intraday/quotes", params={"symbols": "VCB,FPT"}).json()
+        assert subset["quotes"]["VCB"]["bid_levels"] == expected_bids
+        assert subset["quotes"]["VCB"]["ask_levels"] == expected_asks
+        assert subset["quotes"]["FPT"]["bid_levels"] == []
+        assert subset["quotes"]["FPT"]["ask_levels"] == []
