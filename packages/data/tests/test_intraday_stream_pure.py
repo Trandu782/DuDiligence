@@ -10,6 +10,7 @@ from data.calendar import VIETNAM_UTC_OFFSET
 from data.v2.intraday.schemas import RawIntradayIndexQuote, RawIntradayQuote
 from data.v2.intraday.snapshot_store import IntradaySnapshotStore
 from data.v2.intraday.stream_pure import (
+    build_intraday_index_quote,
     classify_session_phase,
     is_active_session,
     is_provisional_phase,
@@ -525,3 +526,71 @@ def test_reduce_snapshot_preserves_bid_and_ask_order_book_levels() -> None:
     assert snap.quotes["VCB"].ask_levels == asks
     assert snap.quotes["FPT"].bid_levels == ()
     assert snap.quotes["FPT"].ask_levels == ()
+
+
+def test_build_intraday_index_quote_enforces_sign() -> None:
+    now = _ict(2026, 11, 25, 10, 0)
+
+    # Down day with unsigned/mismatched change and change_pct
+    down = build_intraday_index_quote(
+        RawIntradayIndexQuote(
+            code="VNINDEX",
+            value=1605.59,
+            ref_value=1619.59,
+            change=14.0,
+            change_pct=0.86,
+        ),
+        now_ict=now,
+        is_provisional=True,
+    )
+    assert down is not None
+    assert down.change == -14.0
+    assert down.change_pct == -0.86
+
+    # Up day with mismatched negative change is corrected to positive
+    up = build_intraday_index_quote(
+        RawIntradayIndexQuote(
+            code="VN30",
+            value=1765.40,
+            ref_value=1755.96,
+            change=-9.44,
+            change_pct=-0.54,
+        ),
+        now_ict=now,
+        is_provisional=True,
+    )
+    assert up is not None
+    assert up.change == 9.44
+    assert up.change_pct == 0.54
+
+    # Flat day zeroes out stale non-zero change/change_pct
+    flat = build_intraday_index_quote(
+        RawIntradayIndexQuote(
+            code="HNXINDEX",
+            value=226.83,
+            ref_value=226.83,
+            change=1.49,
+            change_pct=0.66,
+        ),
+        now_ict=now,
+        is_provisional=True,
+    )
+    assert flat is not None
+    assert flat.change == 0.0
+    assert flat.change_pct == 0.0
+
+    # Zero ref_value stays at 0.0 / 0.0
+    no_ref = build_intraday_index_quote(
+        RawIntradayIndexQuote(
+            code="UPCOMINDEX",
+            value=119.48,
+            ref_value=0.0,
+            change=0.24,
+            change_pct=0.20,
+        ),
+        now_ict=now,
+        is_provisional=True,
+    )
+    assert no_ref is not None
+    assert no_ref.change == 0.0
+    assert no_ref.change_pct == 0.0

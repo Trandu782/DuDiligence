@@ -437,3 +437,88 @@ def test_index_failover_vps_to_ssi_to_vci() -> None:
     assert provider_id == "vci"
     assert [idx.code for idx in indices] == ["VNINDEX", "HNXINDEX"]
     assert len(calls) == 3
+
+
+def test_parse_vps_index_payload_reconciles_sign() -> None:
+    payload: list[dict[str, Any]] = [
+        {
+            # Down day with unsigned ot magnitudes (VNINDEX)
+            "mc": "10",
+            "cIndex": 1605.59,
+            "oIndex": 1619.59,
+            "vol": 400_000_000,
+            "value": 10_850_000.0,
+            "ot": "14.00|0.86%|10850000.0|100|250|50",
+        },
+        {
+            # Down day with unsigned ot magnitudes (VN30)
+            "mc": "11",
+            "cIndex": 1700.28,
+            "oIndex": 1712.07,
+            "vol": 200_000_000,
+            "value": 6_020_000.0,
+            "ot": "11.79|0.69%|6020000.0|5|22|3",
+        },
+        {
+            # Down day where ot already carries a '-' prefix (must not double-negate)
+            "mc": "02",
+            "cIndex": 225.00,
+            "oIndex": 226.50,
+            "vol": 30_000_000,
+            "value": 500_000.0,
+            "ot": "-1.50|-0.66%|500000.0|40|80|50",
+        },
+        {
+            # Flat day (cIndex == oIndex)
+            "mc": "03",
+            "cIndex": 119.24,
+            "oIndex": 119.24,
+            "vol": 10_000_000,
+            "value": 200_000.0,
+            "ot": "0.50|0.42%|200000.0|50|50|100",
+        },
+    ]
+    indices = {idx.code: idx for idx in parse_vps_index_payload(payload)}
+    assert indices["VNINDEX"].change == -14.0
+    assert indices["VNINDEX"].change_pct == -0.86
+    assert (
+        indices["VNINDEX"].advancers,
+        indices["VNINDEX"].decliners,
+        indices["VNINDEX"].unchanged,
+    ) == (100, 250, 50)
+    assert indices["VN30"].change == -11.79
+    assert indices["VN30"].change_pct == -0.69
+    assert indices["HNXINDEX"].change == -1.5
+    assert indices["HNXINDEX"].change_pct == -0.66
+    assert indices["UPCOMINDEX"].change == 0.0
+    assert indices["UPCOMINDEX"].change_pct == 0.0
+
+    # Up day (cIndex > oIndex) stays positive
+    up_payload: list[dict[str, Any]] = [
+        {
+            "mc": "10",
+            "cIndex": 1662.02,
+            "oIndex": 1660.10,
+            "vol": 500_000_000,
+            "value": 12_000_000.0,
+            "ot": "1.92|0.12%|12000000.0|155|161|65",
+        }
+    ]
+    up_indices = parse_vps_index_payload(up_payload)
+    assert up_indices[0].change == 1.92
+    assert up_indices[0].change_pct == 0.12
+
+    # Down day where ot gave 0 falls back to value - ref_value
+    zero_ot_payload: list[dict[str, Any]] = [
+        {
+            "mc": "10",
+            "cIndex": 1605.59,
+            "oIndex": 1619.59,
+            "vol": 400_000_000,
+            "value": 10_850_000.0,
+            "ot": "0.00|0.00%|10850000.0|100|250|50",
+        }
+    ]
+    zero_ot_indices = parse_vps_index_payload(zero_ot_payload)
+    assert zero_ot_indices[0].change == -14.0
+    assert zero_ot_indices[0].change_pct == -0.86

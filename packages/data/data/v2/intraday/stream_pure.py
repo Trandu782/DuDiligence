@@ -213,14 +213,19 @@ def build_intraday_index_quote(
     value = round(raw.value, 2) if raw.value > 0 else ref_value
 
     if ref_value > 0 and value > 0:
-        if raw.change != 0 or value == ref_value:
-            change = round(raw.change, 2)
+        if value == ref_value:
+            change = 0.0
+            change_pct = 0.0
         else:
-            change = round(value - ref_value, 2)
-        if raw.change_pct != 0 or change == 0:
-            change_pct = round(raw.change_pct, 2)
-        else:
-            change_pct = round((change / ref_value) * 100.0, 2)
+            delta = round(value - ref_value, 2)
+            raw_change = round(raw.change, 2) if raw.change != 0 else delta
+            change = -abs(raw_change) if delta < 0 else abs(raw_change)
+            raw_change_pct = (
+                round(raw.change_pct, 2)
+                if raw.change_pct != 0
+                else round((change / ref_value) * 100.0, 2)
+            )
+            change_pct = -abs(raw_change_pct) if change < 0 else abs(raw_change_pct)
     else:
         change = 0.0
         change_pct = 0.0

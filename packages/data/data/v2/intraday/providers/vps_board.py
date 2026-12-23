@@ -139,6 +139,8 @@ def parse_vps_index_payload(payload: Any) -> list[RawIntradayIndexQuote]:
     - ``vol``: native shares (multiplier ``1``).
     - ``value``: millions of VND -> multiply by ``1_000_000`` to normalize to VND.
     - ``ot``: pipe-delimited ``change|change_pct%|value|advancers|decliners|unchanged``.
+      VPS emits **unsigned** (always positive) magnitudes for ``change`` and
+      ``change_pct`` on down days, so their sign is reconciled against ``cIndex`` vs. ``oIndex``.
     """
     if not isinstance(payload, list):
         raise IntradayProviderError("VPS index payload is not a JSON list.")
@@ -179,6 +181,23 @@ def parse_vps_index_payload(payload: Any) -> list[RawIntradayIndexQuote]:
         elif value > 0 and ref_value > 0:
             change = round(value - ref_value, 2)
             change_pct = round((change / ref_value) * 100.0, 2)
+
+        if value > 0 and ref_value > 0:
+            if value == ref_value:
+                change = 0.0
+                change_pct = 0.0
+            else:
+                delta = round(value - ref_value, 2)
+                if change == 0.0:
+                    change = delta
+                if change_pct == 0.0:
+                    change_pct = round((change / ref_value) * 100.0, 2)
+                if value < ref_value:
+                    change = -abs(change)
+                    change_pct = -abs(change_pct)
+                else:
+                    change = abs(change)
+                    change_pct = abs(change_pct)
 
         total_volume = max(0, safe_int(item.get("vol")))
         total_value = max(
