@@ -10,6 +10,7 @@ import {
   compareRisk,
   fetchDataFreshness,
   fetchRiskOptions,
+  formatBenchmarkLabel,
   type BetaMetric,
   type CorrelationMatrixMetric,
   type DrawdownMetric,
@@ -398,7 +399,7 @@ function RiskControls({
             >
               {(options?.benchmarks ?? []).map((item) => (
                 <option key={item.code} value={item.code}>
-                  {item.name}
+                  {formatBenchmarkLabel(item)}
                 </option>
               ))}
             </select>
@@ -604,7 +605,8 @@ function plainHelp(metric: RiskMetricOption): string {
 }
 
 function benchmarkName(options: RiskOptions | null, code: string): string {
-  return options?.benchmarks.find((item) => item.code === code)?.name ?? code;
+  const found = options?.benchmarks.find((item) => item.code === code);
+  return found ? formatBenchmarkLabel(found) : code;
 }
 
 function DetailedCharts({ block }: { block: RiskPortfolioBlock }) {

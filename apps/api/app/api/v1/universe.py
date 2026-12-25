@@ -151,7 +151,7 @@ class UniverseCompareRequest(BaseModel):
     end: MarketDate
     benchmark: str = Field(
         default="VNINDEX",
-        description="Benchmark index code (VNINDEX, VN30, HNXINDEX, UPCOMINDEX).",
+        description="Benchmark index code (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).",
     )
     settings: UserSettings | None = Field(
         default=None,
@@ -307,9 +307,15 @@ def compare_universe_endpoint(
         benchmark, start=request.start, end=request.end
     )
     if not index_series.rows:
+        bench_meta = BENCHMARK_BY_CODE[benchmark]
+        archived_note = (
+            f" (archived; data through {bench_meta.discontinued_after.isoformat()})"
+            if bench_meta.discontinued_after is not None
+            else ""
+        )
         raise HTTPException(
             status_code=422,
-            detail=f"no price data available for benchmark {benchmark!r}",
+            detail=f"no price data available for benchmark {benchmark!r}{archived_note}",
         )
 
     benchmark_returns = aligned_benchmark_returns(

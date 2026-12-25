@@ -196,8 +196,12 @@ class V2ProviderBase:
         if status == 429:
             raise RateLimitError(f"{self.id} rate limited (HTTP 429)", provider=self.id)
         if status >= 400:
+            snippet = " ".join((response.text or "").split())[:200]
+            detail = f": {snippet}" if snippet else ""
             raise HttpStatusError(
-                f"{self.id} returned HTTP {status}", status_code=status, provider=self.id
+                f"{self.id} returned HTTP {status}{detail}",
+                status_code=status,
+                provider=self.id,
             )
         text = response.text.strip()
         if text.startswith("<"):

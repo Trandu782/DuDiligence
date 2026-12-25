@@ -43,7 +43,7 @@ from core.strategy_lab import (
 )
 from core.universe import normalize_exchange
 from core.validation import format_validation_error
-from data.benchmarks import BENCHMARK_BY_CODE
+from data.benchmarks import BENCHMARK_BY_CODE, BENCHMARKS
 from data.context import get_context
 from data.models import PriceSeries, SymbolInfo
 from data.service import DataService
@@ -293,7 +293,10 @@ def get_strategy_lab_options(response: Response) -> StrategyLabOptionsResponse:
         ],
         trend_filter_scopes=["benchmark", "per_stock"],
         rebalance_triggers=["none", "calendar", "threshold_band"],
-        benchmarks=sorted(BENCHMARK_BY_CODE.keys()),
+        benchmarks=[
+            *(b.code for b in BENCHMARKS if b.discontinued_after is None),
+            *(b.code for b in BENCHMARKS if b.discontinued_after is not None),
+        ],
         lot_modes=["fractional", "board_lot_100"],
         cash_yield_modes=["zero", "risk_free"],
         max_stocks=settings.max_optimize_stocks,

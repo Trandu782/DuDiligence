@@ -266,7 +266,6 @@ def test_intraday_endpoints_filtering_sorting_bars_and_refresh_cooldown(
         assert [idx["code"] for idx in board["indices"]] == [
             "VNINDEX",
             "VN30",
-            "HNXINDEX",
             "UPCOMINDEX",
         ]
         assert board["indices"][0]["name"] == "VN-Index"
@@ -335,7 +334,6 @@ def test_intraday_endpoints_filtering_sorting_bars_and_refresh_cooldown(
         assert [idx["code"] for idx in degraded_board["indices"]] == [
             "VNINDEX",
             "VN30",
-            "HNXINDEX",
             "UPCOMINDEX",
         ]
 

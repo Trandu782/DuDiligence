@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 from support import load_fixture
 
-from data.errors import AuthRequiredError, EmptyResultError, RateLimitError
+from data.errors import AuthRequiredError, EmptyResultError, HttpStatusError, RateLimitError
 from data.http import HttpResponse
 from data.offline import StaticHttpClient
 from data.v2.config import V2DataSettings
@@ -107,6 +107,49 @@ def test_http_200_html_is_auth_wall() -> None:
     adapter = build_ohlcv("vci", client, _settings())
     with pytest.raises(AuthRequiredError):
         adapter.get_ohlcv("VCB", START, END)
+
+
+def test_http_400_includes_single_line_response_snippet() -> None:
+    body = '{\n  "error": "invalid symbol",\n  "code": 400\n}'
+    client = StaticHttpClient(
+        {"/chart/OHLCChart/gap-chart": HttpResponse(400, body, "u")}
+    )
+    adapter = build_ohlcv("vci", client, _settings())
+    with pytest.raises(HttpStatusError) as exc_info:
+        adapter.get_index_ohlcv("HNXINDEX", START, END)
+    message = str(exc_info.value)
+    assert exc_info.value.status_code == 400
+    assert "\n" not in message
+    assert "vci returned HTTP 400:" in message
+    assert '"error": "invalid symbol"' in message
+
+
+def test_http_500_truncates_response_snippet_to_200_chars() -> None:
+    long_body = "ERR_" + ("x" * 350) + "\ntrailing"
+    client = StaticHttpClient(
+        {"/chart/OHLCChart/gap-chart": HttpResponse(500, long_body, "u")}
+    )
+    adapter = build_ohlcv("vci", client, _settings())
+    with pytest.raises(HttpStatusError) as exc_info:
+        adapter.get_ohlcv("VCB", START, END)
+    message = str(exc_info.value)
+    assert exc_info.value.status_code == 500
+    assert "\n" not in message
+    prefix = "vci returned HTTP 500: "
+    assert message.startswith(prefix)
+    snippet = message[len(prefix) :]
+    assert len(snippet) == 200
+    assert snippet.startswith("ERR_xxx")
+
+
+def test_http_400_empty_body_omits_colon() -> None:
+    client = StaticHttpClient(
+        {"/chart/OHLCChart/gap-chart": HttpResponse(400, "   \n  ", "u")}
+    )
+    adapter = build_ohlcv("vci", client, _settings())
+    with pytest.raises(HttpStatusError) as exc_info:
+        adapter.get_ohlcv("VCB", START, END)
+    assert str(exc_info.value) == "vci returned HTTP 400"
 
 
 def test_parse_financial_ratios_normalizes_percentages() -> None:

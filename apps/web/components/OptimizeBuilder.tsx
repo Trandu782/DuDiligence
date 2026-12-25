@@ -30,6 +30,7 @@ import {
   fetchRiskOptions,
   fetchSymbols,
   fetchUniverseOptions,
+  formatBenchmarkLabel,
   runFrontier,
   type FrontierPoint,
   type FrontierResult,
@@ -628,7 +629,7 @@ export function OptimizeBuilder() {
               >
                 {(riskOptions?.benchmarks ?? []).map((item) => (
                   <option key={item.code} value={item.code}>
-                    {item.name}
+                    {formatBenchmarkLabel(item)}
                   </option>
                 ))}
               </select>

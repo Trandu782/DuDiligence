@@ -36,11 +36,10 @@ from data.v2.intraday.schemas import RawIntradayIndexQuote, RawIntradayQuote
 _VPS_PRICE_MULTIPLIER = 1_000.0
 _VPS_VOLUME_MULTIPLIER = 10
 _VPS_INDEX_VALUE_MULTIPLIER = 1_000_000.0
-_VPS_INDEX_IDS: tuple[str, ...] = ("10", "11", "02", "03")
+_VPS_INDEX_IDS: tuple[str, ...] = ("10", "11", "03")
 _VPS_INDEX_CODE_MAP: dict[str, str] = {
     "10": "VNINDEX",
     "11": "VN30",
-    "02": "HNXINDEX",
     "03": "UPCOMINDEX",
 }
 
@@ -278,7 +277,7 @@ class VpsBoardProvider:
         return combined
 
     async def fetch_indices(self) -> list[RawIntradayIndexQuote]:
-        """Fetch live quotes for Vietnam's 4 canonical benchmark indices in one GET."""
+        """Fetch live quotes for Vietnam's 3 active canonical benchmark indices in one GET."""
         headers = {"User-Agent": self._settings.user_agent, "Accept": "application/json"}
         url = f"{self._settings.vps_index_url.rstrip('/')}/{','.join(_VPS_INDEX_IDS)}"
 

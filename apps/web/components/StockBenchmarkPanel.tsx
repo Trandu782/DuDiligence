@@ -26,6 +26,7 @@ import { ChevronDownIcon, ChevronUpIcon, XIcon } from "@/components/ui/Icons";
 import {
   compareUniverseStocks,
   fetchPriceRanges,
+  formatBenchmarkLabel,
   type BenchmarkOption,
   type PriceRangeResponse,
   type UniverseCompareResponse,
@@ -429,8 +430,9 @@ export function StockBenchmarkPanel({
               >
                 {benchmarkChoices.map((option) => (
                   <option key={option.code} value={option.code}>
-                    {option.code}
-                    {option.name && option.name !== option.code ? ` — ${option.name}` : ""}
+                    {option.name && option.name !== option.code
+                      ? `${option.code} \u2014 ${formatBenchmarkLabel(option)}`
+                      : formatBenchmarkLabel(option)}
                   </option>
                 ))}
               </select>

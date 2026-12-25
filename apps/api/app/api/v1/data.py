@@ -148,7 +148,7 @@ def get_index_prices(
     start: Annotated[MarketDate | None, Query()] = None,
     end: Annotated[MarketDate | None, Query()] = None,
 ) -> PriceSeries:
-    """Return daily prices for a benchmark index (VNINDEX, VN30, ...)."""
+    """Return daily prices for a benchmark index (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23)."""
     return service.get_index_prices(index_code, start=start, end=end)
 
 

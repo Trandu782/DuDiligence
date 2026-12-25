@@ -46,7 +46,10 @@ class StrategyLabOptionsResponse(BaseModel):
     allocation_strategies: list[StrategyLabComponentOption]
     trend_filter_scopes: list[Literal["benchmark", "per_stock"]]
     rebalance_triggers: list[Literal["none", "calendar", "threshold_band"]]
-    benchmarks: list[str]
+    benchmarks: list[str] = Field(
+        ...,
+        description="Supported benchmark index codes (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).",
+    )
     lot_modes: list[LotMode]
     cash_yield_modes: list[CashYieldMode]
     max_stocks: int
@@ -80,7 +83,10 @@ class StrategyLabRunRequest(BaseModel):
     cash_yield_mode: CashYieldMode = "zero"
     max_weight: float = Field(default=DEFAULT_MAX_WEIGHT, gt=0.0, le=1.0)
     max_sector_weight: float | None = Field(default=None, gt=0.0, le=1.0)
-    benchmark: str = "VNINDEX"
+    benchmark: str = Field(
+        default="VNINDEX",
+        description="Benchmark index code (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).",
+    )
     strategies: list[StrategySpecRequest] = Field(
         ..., min_length=1, max_length=MAX_STRATEGIES
     )

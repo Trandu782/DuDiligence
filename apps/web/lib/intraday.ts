@@ -272,7 +272,7 @@ const INDEX_FMT = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2,
 });
 
-export const CANONICAL_INDEX_CODES = ["VNINDEX", "VN30", "HNXINDEX", "UPCOMINDEX"] as const;
+export const CANONICAL_INDEX_CODES = ["VNINDEX", "VN30", "UPCOMINDEX"] as const;
 export const DEFAULT_VISIBLE_INDICES: readonly string[] = ["VNINDEX", "VN30"];
 
 export function sanitizeVisibleIndices(raw: unknown): string[] {

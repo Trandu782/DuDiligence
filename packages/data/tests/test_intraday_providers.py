@@ -336,6 +336,19 @@ SSI_INDEX_FIXTURE: dict[str, Any] = {
             "nochanges": 65,
         },
         {
+            # Discontinued HNXINDEX should be ignored in live intraday feeds
+            "indexId": "HNXIndex",
+            "indexValue": 228.32,
+            "prevIndexValue": 226.83,
+            "change": 1.49,
+            "changePercent": 0.66,
+            "allQty": 48_868_475,
+            "allValue": 623_383_212_000,
+            "advances": 48,
+            "declines": 61,
+            "nochanges": 66,
+        },
+        {
             "indexId": "HNXUpcomIndex",
             "indexValue": 119.48,
             "prevIndexValue": 119.24,
@@ -366,6 +379,7 @@ VCI_INDEX_FIXTURE: list[dict[str, Any]] = [
         "totalStockNoChange": 65,
     },
     {
+        # Discontinued HNXINDEX should be ignored in live intraday feeds
         "symbol": "HNXIndex",
         "price": 228.32,
         "refPrice": 226.83,
@@ -377,12 +391,24 @@ VCI_INDEX_FIXTURE: list[dict[str, Any]] = [
         "totalStockDecline": 61,
         "totalStockNoChange": 66,
     },
+    {
+        "symbol": "HNXUpcomIndex",
+        "price": 119.48,
+        "refPrice": 119.24,
+        "change": 0.24,
+        "changePercent": 0.2013,
+        "totalShares": 26_110_373,
+        "totalValue": 456_039.9842,
+        "totalStockIncrease": 98,
+        "totalStockDecline": 89,
+        "totalStockNoChange": 75,
+    },
 ]
 
 
 def test_parse_index_payloads_unit_normalization() -> None:
     vps_indices = parse_vps_index_payload(VPS_INDEX_FIXTURE)
-    assert [idx.code for idx in vps_indices] == ["VNINDEX", "VN30", "HNXINDEX", "UPCOMINDEX"]
+    assert [idx.code for idx in vps_indices] == ["VNINDEX", "VN30", "UPCOMINDEX"]
     vni_vps = vps_indices[0]
     assert vni_vps.value == 1662.02
     assert vni_vps.ref_value == 1660.10
@@ -402,7 +428,7 @@ def test_parse_index_payloads_unit_normalization() -> None:
     assert (vni_ssi.advancers, vni_ssi.decliners, vni_ssi.unchanged) == (155, 161, 65)
 
     vci_indices = parse_vci_index_payload(VCI_INDEX_FIXTURE)
-    assert [idx.code for idx in vci_indices] == ["VNINDEX", "HNXINDEX"]
+    assert [idx.code for idx in vci_indices] == ["VNINDEX", "UPCOMINDEX"]
     vni_vci = vci_indices[0]
     assert vni_vci.value == 1662.02
     assert vni_vci.change_pct == 0.12
@@ -413,6 +439,7 @@ def test_parse_index_payloads_unit_normalization() -> None:
 
 def test_index_failover_vps_to_ssi_to_vci() -> None:
     calls: list[str] = []
+    bodies: dict[str, bytes] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
@@ -420,8 +447,10 @@ def test_index_failover_vps_to_ssi_to_vci() -> None:
         if "vps.com.vn" in url:
             return httpx.Response(503, text="vps down")
         if "ssi.com.vn" in url:
+            bodies["ssi"] = request.content
             return httpx.Response(500, text="ssi down")
         if "vietcap.com.vn" in url:
+            bodies["vci"] = request.content
             return httpx.Response(200, json=VCI_INDEX_FIXTURE)
         return httpx.Response(404)
 
@@ -435,8 +464,11 @@ def test_index_failover_vps_to_ssi_to_vci() -> None:
 
     provider_id, indices = asyncio.run(_run())
     assert provider_id == "vci"
-    assert [idx.code for idx in indices] == ["VNINDEX", "HNXINDEX"]
+    assert [idx.code for idx in indices] == ["VNINDEX", "UPCOMINDEX"]
     assert len(calls) == 3
+    assert calls[0].endswith("/10,11,03")
+    assert b"HNXIndex" not in bodies["ssi"]
+    assert b"HNXIndex" not in bodies["vci"]
 
 
 def test_parse_vps_index_payload_reconciles_sign() -> None:
@@ -460,7 +492,7 @@ def test_parse_vps_index_payload_reconciles_sign() -> None:
             "ot": "11.79|0.69%|6020000.0|5|22|3",
         },
         {
-            # Down day where ot already carries a '-' prefix (must not double-negate)
+            # Discontinued HNXINDEX (mc="02") is ignored
             "mc": "02",
             "cIndex": 225.00,
             "oIndex": 226.50,
@@ -479,6 +511,7 @@ def test_parse_vps_index_payload_reconciles_sign() -> None:
         },
     ]
     indices = {idx.code: idx for idx in parse_vps_index_payload(payload)}
+    assert "HNXINDEX" not in indices
     assert indices["VNINDEX"].change == -14.0
     assert indices["VNINDEX"].change_pct == -0.86
     assert (
@@ -488,10 +521,23 @@ def test_parse_vps_index_payload_reconciles_sign() -> None:
     ) == (100, 250, 50)
     assert indices["VN30"].change == -11.79
     assert indices["VN30"].change_pct == -0.69
-    assert indices["HNXINDEX"].change == -1.5
-    assert indices["HNXINDEX"].change_pct == -0.66
     assert indices["UPCOMINDEX"].change == 0.0
     assert indices["UPCOMINDEX"].change_pct == 0.0
+
+    # Down day where ot already carries a '-' prefix must not double-negate
+    signed_down_payload: list[dict[str, Any]] = [
+        {
+            "mc": "03",
+            "cIndex": 118.00,
+            "oIndex": 119.50,
+            "vol": 30_000_000,
+            "value": 500_000.0,
+            "ot": "-1.50|-1.26%|500000.0|40|80|50",
+        }
+    ]
+    signed_down = parse_vps_index_payload(signed_down_payload)
+    assert signed_down[0].change == -1.5
+    assert signed_down[0].change_pct == -1.26
 
     # Up day (cIndex > oIndex) stays positive
     up_payload: list[dict[str, Any]] = [

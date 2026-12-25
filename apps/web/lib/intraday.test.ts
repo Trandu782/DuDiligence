@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  CANONICAL_INDEX_CODES,
   computeVirtualWindow,
   detectIndexFlashes,
   detectQuoteFlashes,
@@ -410,9 +411,15 @@ test("index formatters, flash detection, and visible index sanitization", () => 
   assert.equal(formatSignedIndexPoints(-3.45), "-3.45");
   assert.equal(formatSignedIndexPoints(0), "0.00");
 
+  assert.deepEqual([...CANONICAL_INDEX_CODES], ["VNINDEX", "VN30", "UPCOMINDEX"]);
   assert.deepEqual(sanitizeVisibleIndices(null), ["VNINDEX", "VN30"]);
   assert.deepEqual(sanitizeVisibleIndices([]), ["VNINDEX", "VN30"]);
   assert.deepEqual(sanitizeVisibleIndices(["UPCOMINDEX", "BAD", "vn30"]), ["VN30", "UPCOMINDEX"]);
+  assert.deepEqual(sanitizeVisibleIndices(["VNINDEX", "HNXINDEX", "UPCOMINDEX"]), [
+    "VNINDEX",
+    "UPCOMINDEX",
+  ]);
+  assert.deepEqual(sanitizeVisibleIndices(["HNXINDEX"]), ["VNINDEX", "VN30"]);
 
   const makeIdx = (code: string, value: number): IntradayIndexQuote => ({
     code,
@@ -436,13 +443,13 @@ test("index formatters, flash detection, and visible index sanitization", () => 
   const prev = new Map<string, number>([
     ["VNINDEX", 1660.0],
     ["VN30", 1760.0],
-    ["HNXINDEX", 228.0],
+    ["UPCOMINDEX", 119.2],
   ]);
   assert.deepEqual(
     detectIndexFlashes(prev, [
       makeIdx("VNINDEX", 1662.02),
       makeIdx("VN30", 1758.5),
-      makeIdx("HNXINDEX", 228.0),
+      makeIdx("UPCOMINDEX", 119.2),
     ]),
     { VNINDEX: "up", VN30: "down" },
   );

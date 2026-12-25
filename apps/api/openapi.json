@@ -574,6 +574,7 @@
         "properties": {
           "benchmark": {
             "default": "VNINDEX",
+            "description": "Benchmark index code (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).",
             "title": "Benchmark",
             "type": "string"
           },
@@ -989,6 +990,19 @@
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "discontinued_after": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last trading date for archived indices (null for active indices).",
+            "title": "Discontinued After"
           },
           "exchange": {
             "title": "Exchange",
@@ -6015,7 +6029,7 @@
         "properties": {
           "benchmark": {
             "default": "VNINDEX",
-            "description": "Benchmark index code (VNINDEX, VN30, HNXINDEX, UPCOMINDEX).",
+            "description": "Benchmark index code (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).",
             "title": "Benchmark",
             "type": "string"
           },
@@ -6238,7 +6252,7 @@
         "properties": {
           "benchmark": {
             "default": "VNINDEX",
-            "description": "Benchmark index code (VNINDEX, VN30, HNXINDEX, UPCOMINDEX).",
+            "description": "Benchmark index code (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).",
             "title": "Benchmark",
             "type": "string"
           },
@@ -7006,6 +7020,7 @@
             "type": "array"
           },
           "benchmarks": {
+            "description": "Supported benchmark index codes (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).",
             "items": {
               "type": "string"
             },
@@ -7088,6 +7103,7 @@
         "properties": {
           "benchmark": {
             "default": "VNINDEX",
+            "description": "Benchmark index code (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).",
             "title": "Benchmark",
             "type": "string"
           },
@@ -7955,7 +7971,7 @@
         "properties": {
           "benchmark": {
             "default": "VNINDEX",
-            "description": "Benchmark index code (VNINDEX, VN30, HNXINDEX, UPCOMINDEX).",
+            "description": "Benchmark index code (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).",
             "title": "Benchmark",
             "type": "string"
           },
@@ -8705,7 +8721,7 @@
     },
     "/api/v1/data/index/{index_code}": {
       "get": {
-        "description": "Return daily prices for a benchmark index (VNINDEX, VN30, ...).",
+        "description": "Return daily prices for a benchmark index (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).",
         "operationId": "get_index_prices_api_v1_data_index__index_code__get",
         "parameters": [
           {

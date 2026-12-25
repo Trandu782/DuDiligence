@@ -9,13 +9,13 @@ from pathlib import Path
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
-from data.benchmarks import BENCHMARKS
+from data.benchmarks import BENCHMARK_BY_CODE, BENCHMARKS
 from data.db.base import create_all, create_engine_for, create_session_factory, session_scope
 from data.fallback import FallbackProvider
 from data.seed import SEED_SOURCE, seed_constituents, seed_symbols
 from data.service import DataService
 from data.settings import DataSettings
-from data.v2.precompute import V2_BENCHMARKS
+from data.v2.precompute import ARCHIVED_V2_BENCHMARKS, V2_BENCHMARKS
 from data.v2.precompute_schemas import TickerRecord
 from data.v2.store import V2Store
 
@@ -160,7 +160,12 @@ def test_index_constituents_cold_start_seeds_v2_membership_only(
 
 
 def test_v2_benchmarks_cover_all_risk_benchmarks() -> None:
-    """Every benchmark advertised by /api/v1/risk/options is synced by V2 precompute."""
-    risk_codes = {b.code for b in BENCHMARKS}
-    assert risk_codes <= set(V2_BENCHMARKS)
+    """Every active benchmark is synced by V2 precompute; discontinued ones are archived."""
+    active_codes = {b.code for b in BENCHMARKS if b.discontinued_after is None}
+    discontinued = {b.code: b.discontinued_after for b in BENCHMARKS if b.discontinued_after}
+    assert active_codes <= set(V2_BENCHMARKS)
+    assert discontinued == ARCHIVED_V2_BENCHMARKS
+    assert "HNXINDEX" not in V2_BENCHMARKS
+    assert BENCHMARK_BY_CODE["HNXINDEX"].discontinued_after == date(2026, 12, 23)
+    assert BENCHMARK_BY_CODE["UPCOMINDEX"].discontinued_after is None
     assert "VN100" in V2_BENCHMARKS

@@ -4,6 +4,7 @@ import { memo, useEffect, useMemo, useState } from "react";
 
 import { Card } from "@/components/ui/Card";
 import {
+  CANONICAL_INDEX_CODES,
   DEFAULT_VISIBLE_INDICES,
   formatCompactShares,
   formatCompactVndValue,
@@ -16,6 +17,7 @@ import {
 } from "@/lib/intraday";
 
 const STORAGE_KEY = "vnopt:intraday:visible_indices";
+const CANONICAL_INDEX_SET = new Set<string>(CANONICAL_INDEX_CODES);
 
 function getIndexToneClass(change: number): string {
   if (change > 0) return "text-positive";
@@ -53,12 +55,17 @@ export const IntradayIndicesStrip = memo(function IntradayIndicesStrip({
     }
   }, []);
 
+  const activeIndices = useMemo(
+    () => indices.filter((item) => CANONICAL_INDEX_SET.has(item.code)),
+    [indices],
+  );
+
   const visibleIndices = useMemo(() => {
     const selected = new Set(visibleCodes);
-    return indices.filter((item) => selected.has(item.code));
-  }, [indices, visibleCodes]);
+    return activeIndices.filter((item) => selected.has(item.code));
+  }, [activeIndices, visibleCodes]);
 
-  if (indices.length === 0) {
+  if (activeIndices.length === 0) {
     return null;
   }
 
@@ -93,7 +100,7 @@ export const IntradayIndicesStrip = memo(function IntradayIndicesStrip({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Visible benchmark indices">
-          {indices.map((idx) => {
+          {activeIndices.map((idx) => {
             const active = visibleCodes.includes(idx.code);
             const isLastSelected = active && visibleCodes.length <= 1;
             return (

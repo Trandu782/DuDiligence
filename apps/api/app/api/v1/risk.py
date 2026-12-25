@@ -13,6 +13,7 @@ zero variance for beta).
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -80,6 +81,10 @@ class BenchmarkOption(BaseModel):
     code: str
     name: str
     exchange: str
+    discontinued_after: date | None = Field(
+        default=None,
+        description="Last trading date for archived indices (null for active indices).",
+    )
 
 
 class RiskDefaults(BaseModel):
@@ -116,7 +121,7 @@ class RiskRequest(BaseModel):
     end: MarketDate
     benchmark: str = Field(
         default=DEFAULT_BENCHMARK,
-        description="Benchmark index code (VNINDEX, VN30, HNXINDEX, UPCOMINDEX).",
+        description="Benchmark index code (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).",
     )
     metrics: list[str] = Field(
         default_factory=list,
@@ -178,7 +183,7 @@ class RiskCompareRequest(BaseModel):
     end: MarketDate
     benchmark: str = Field(
         default=DEFAULT_BENCHMARK,
-        description="Benchmark index code (VNINDEX, VN30, HNXINDEX, UPCOMINDEX).",
+        description="Benchmark index code (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).",
     )
     metrics: list[str] = Field(
         default_factory=list,
@@ -259,7 +264,12 @@ def _performance(performance: Performance) -> PerformanceResponse:
 def _benchmark_options() -> list[BenchmarkOption]:
     """Return the benchmark catalogue from the data layer's canonical indices."""
     return [
-        BenchmarkOption(code=item.code, name=item.name, exchange=item.exchange)
+        BenchmarkOption(
+            code=item.code,
+            name=item.name,
+            exchange=item.exchange,
+            discontinued_after=item.discontinued_after,
+        )
         for item in BENCHMARKS
     ]
 
@@ -306,9 +316,15 @@ def analyse_risk(
         benchmark, start=request.start, end=request.end
     )
     if not index_series.rows:
+        bench_meta = BENCHMARK_BY_CODE[benchmark]
+        archived_note = (
+            f" (archived; data through {bench_meta.discontinued_after.isoformat()})"
+            if bench_meta.discontinued_after is not None
+            else ""
+        )
         raise HTTPException(
             status_code=422,
-            detail=f"no price data available for benchmark {benchmark!r}",
+            detail=f"no price data available for benchmark {benchmark!r}{archived_note}",
         )
     benchmark_returns = aligned_benchmark_returns(
         universe.returns_dates,
@@ -393,9 +409,15 @@ def compare_risk(
         benchmark, start=request.start, end=request.end
     )
     if not index_series.rows:
+        bench_meta = BENCHMARK_BY_CODE[benchmark]
+        archived_note = (
+            f" (archived; data through {bench_meta.discontinued_after.isoformat()})"
+            if bench_meta.discontinued_after is not None
+            else ""
+        )
         raise HTTPException(
             status_code=422,
-            detail=f"no price data available for benchmark {benchmark!r}",
+            detail=f"no price data available for benchmark {benchmark!r}{archived_note}",
         )
     benchmark_returns = aligned_benchmark_returns(
         universe.returns_dates,

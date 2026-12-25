@@ -591,6 +591,39 @@ export interface BenchmarkOption {
   code: string;
   name: string;
   exchange: string;
+  discontinued_after?: string | null;
+}
+
+const ARCHIVED_BENCHMARKS: Readonly<
+  Record<string, { name: string; discontinuedAfter: string }>
+> = {
+  HNXINDEX: { name: "HNX-Index", discontinuedAfter: "2026-12-23" },
+};
+
+/**
+ * Format a benchmark option for UI display, clearly flagging archived indices
+ * (e.g. ``HNX-Index (Archived – through 2026-12-23)``).
+ */
+export function formatBenchmarkLabel(
+  option: Pick<BenchmarkOption, "code" | "name" | "discontinued_after">,
+): string {
+  const base = option.name || option.code;
+  const discontinuedAfter =
+    option.discontinued_after ??
+    ARCHIVED_BENCHMARKS[option.code.trim().toUpperCase()]?.discontinuedAfter;
+  if (discontinuedAfter) {
+    return `${base} (Archived \u2013 through ${discontinuedAfter})`;
+  }
+  return base;
+}
+
+/** Format a raw benchmark code for UI display, flagging archived indices. */
+export function formatBenchmarkCodeLabel(code: string): string {
+  const archived = ARCHIVED_BENCHMARKS[code.trim().toUpperCase()];
+  if (archived) {
+    return `${archived.name} (Archived \u2013 through ${archived.discontinuedAfter})`;
+  }
+  return code;
 }
 
 export interface RiskDefaults {

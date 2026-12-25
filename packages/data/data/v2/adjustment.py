@@ -22,10 +22,13 @@ Safeguards
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+import csv
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
+from functools import lru_cache
 from math import isfinite
+from pathlib import Path
 
 from core.market_rules import DEFAULT_MARKET_RULES, MarketRules
 from data.calendar import trading_days_between
@@ -36,6 +39,15 @@ HEURISTIC_LABEL = "adjusted via a price-gap heuristic (not a verified corporate-
 DEFAULT_MIN_FACTOR = 0.05
 DEFAULT_MAX_FACTOR = 20.0
 DEFAULT_BUFFER = 0.005
+
+#: Final HNX trading session prior to the Circular 139/2025/TT-BTC cutover.
+HNX_CUTOVER_LAST_SESSION = date(2026, 12, 23)
+#: First HOSE trading session for the migrated HNX equities (Dec 24-25 suspended).
+HOSE_CUTOVER_FIRST_SESSION = date(2026, 12, 28)
+
+_HNX_ARCHIVE_RELPATH = Path(
+    "data/reference/archive/hnx_2026_12_23/hnx_listed_tickers_2026_12_23.csv"
+)
 
 
 @dataclass(frozen=True)
@@ -67,6 +79,99 @@ def exchange_daily_limit(exchange: str, rules: MarketRules = DEFAULT_MARKET_RULE
     return float(rules.exchanges["HOSE"].daily_price_limit)
 
 
+def _default_hnx_archive_path() -> Path | None:
+    """Locate the archived pre-cutover HNX ticker list if present on disk."""
+    candidates = (
+        Path(__file__).resolve().parents[4] / _HNX_ARCHIVE_RELPATH,
+        Path.cwd() / _HNX_ARCHIVE_RELPATH,
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+@lru_cache(maxsize=4)
+def _read_hnx_migrated_tickers(path_str: str) -> frozenset[str]:
+    """Parse ``ticker,exchange,as_of`` CSV and return uppercase HNX ticker codes."""
+    tickers: set[str] = set()
+    with Path(path_str).open("r", encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
+        for row in reader:
+            ticker = (row.get("ticker") or "").strip().upper()
+            exchange = (row.get("exchange") or "HNX").strip().upper()
+            if ticker and exchange == "HNX":
+                tickers.add(ticker)
+    return frozenset(tickers)
+
+
+def load_hnx_migrated_tickers(path: str | Path | None = None) -> frozenset[str]:
+    """Return the archived HNX-listed tickers migrated to HOSE on Dec 28, 2026."""
+    target = Path(path) if path is not None else _default_hnx_archive_path()
+    if target is None or not target.is_file():
+        return frozenset()
+    return _read_hnx_migrated_tickers(str(target.resolve()))
+
+
+def effective_exchange_on(
+    bar_date: date,
+    current_exchange: str,
+    *,
+    ticker: str | None = None,
+    hnx_migrated_tickers: Collection[str] | None = None,
+    prior_exchange: tuple[str, date] | None = None,
+) -> str:
+    """Return the exchange whose daily price limit applied to ``ticker`` on ``bar_date``.
+
+    Resolution order:
+    1. Explicit ``prior_exchange=(exchange_code, last_date_inclusive)`` override.
+    2. Circular 139/2025/TT-BTC HNX -> HOSE cutover archive: for a ticker listed on
+       HNX through ``2026-12-23``, sessions on or before ``2026-12-23`` use ``"HNX"``
+       (±10%) and sessions on or after ``2026-12-28`` use ``"HOSE"`` (±7%).
+    3. Otherwise ``current_exchange``.
+    """
+    normalized_current = current_exchange.strip().upper()
+    if prior_exchange is not None:
+        prev_exchange, cutoff_date = prior_exchange
+        if bar_date <= cutoff_date:
+            return prev_exchange.strip().upper()
+        return normalized_current
+    if ticker is not None:
+        code = ticker.strip().upper()
+        if code:
+            migrated = (
+                load_hnx_migrated_tickers()
+                if hnx_migrated_tickers is None
+                else frozenset(item.strip().upper() for item in hnx_migrated_tickers)
+            )
+            if code in migrated:
+                if bar_date <= HNX_CUTOVER_LAST_SESSION:
+                    return "HNX"
+                if bar_date >= HOSE_CUTOVER_FIRST_SESSION:
+                    return "HOSE" if normalized_current == "HNX" else normalized_current
+    return normalized_current
+
+
+def exchange_daily_limit_for_date(
+    bar_date: date,
+    current_exchange: str,
+    *,
+    ticker: str | None = None,
+    rules: MarketRules = DEFAULT_MARKET_RULES,
+    hnx_migrated_tickers: Collection[str] | None = None,
+    prior_exchange: tuple[str, date] | None = None,
+) -> float:
+    """Return the daily price limit applicable to ``ticker`` on ``bar_date``."""
+    effective = effective_exchange_on(
+        bar_date,
+        current_exchange,
+        ticker=ticker,
+        hnx_migrated_tickers=hnx_migrated_tickers,
+        prior_exchange=prior_exchange,
+    )
+    return exchange_daily_limit(effective, rules)
+
+
 def _is_gap(
     prev: AdjustedOHLCV,
     curr: AdjustedOHLCV,
@@ -95,12 +200,15 @@ def adjust_price_gaps(
     bars: Sequence[AdjustedOHLCV],
     *,
     exchange: str,
+    ticker: str | None = None,
     rules: MarketRules = DEFAULT_MARKET_RULES,
     holidays: Iterable[date] | None = None,
     min_factor: float = DEFAULT_MIN_FACTOR,
     max_factor: float = DEFAULT_MAX_FACTOR,
     buffer: float = DEFAULT_BUFFER,
     skip_zero_volume: bool = True,
+    hnx_migrated_tickers: Collection[str] | None = None,
+    prior_exchange: tuple[str, date] | None = None,
 ) -> PriceGapAdjustment:
     """Back-adjust earlier OHLC around inferred split/bonus gaps.
 
@@ -111,12 +219,16 @@ def adjust_price_gaps(
     Args:
         bars: Daily bars for one symbol (any order).
         exchange: HOSE / HNX / UPCoM (case-insensitive; unknown falls back to HOSE).
+        ticker: Optional symbol code used for date-aware exchange limit lookups
+            (e.g. HNX -> HOSE migrated stocks under Circular 139/2025/TT-BTC).
         rules: Market rules supplying the per-exchange limits and holidays.
         holidays: Override the holiday calendar used for the suspension check.
         min_factor: Smallest plausible implied factor (rejects absurd gaps).
         max_factor: Largest plausible implied factor.
         buffer: Added to the daily limit so ordinary limit-up days do not trigger.
         skip_zero_volume: Treat a zero-volume prior bar as suspended and skip it.
+        hnx_migrated_tickers: Optional override for the archived HNX-listed ticker set.
+        prior_exchange: Optional ``(exchange_code, last_date_inclusive)`` override.
 
     Returns:
         A :class:`PriceGapAdjustment` with the adjusted bars and recorded events.
@@ -125,7 +237,20 @@ def adjust_price_gaps(
     if len(ordered) < 2:
         return PriceGapAdjustment(bars=list(ordered), events=[])
 
-    limit = exchange_daily_limit(exchange, rules) + buffer
+    # Pre-resolve whether ``ticker`` is in the migrated HNX set once per call so the
+    # per-bar limit lookup stays O(1).
+    resolved_migrated: frozenset[str] = frozenset()
+    if prior_exchange is None and ticker is not None:
+        code = ticker.strip().upper()
+        if code:
+            migrated = (
+                load_hnx_migrated_tickers()
+                if hnx_migrated_tickers is None
+                else frozenset(item.strip().upper() for item in hnx_migrated_tickers)
+            )
+            if code in migrated:
+                resolved_migrated = frozenset((code,))
+
     holiday_set = frozenset(holidays if holidays is not None else rules.trading_holidays)
     factors = [1.0] * len(ordered)
     events: list[AdjustmentEvent] = []
@@ -135,11 +260,22 @@ def adjust_price_gaps(
     # i scales every bar before i; ``factors[i]`` is the product of later events.
     for i in range(len(ordered) - 1, 0, -1):
         prev, curr = ordered[i - 1], ordered[i]
+        bar_limit = (
+            exchange_daily_limit_for_date(
+                curr.date,
+                exchange,
+                ticker=ticker,
+                rules=rules,
+                hnx_migrated_tickers=resolved_migrated,
+                prior_exchange=prior_exchange,
+            )
+            + buffer
+        )
         # ``i > 1`` skips the pair that starts at the first bar (IPO-day guard).
         if i > 1 and _is_gap(
             prev,
             curr,
-            limit=limit,
+            limit=bar_limit,
             holidays=holiday_set,
             skip_zero_volume=skip_zero_volume,
             min_factor=min_factor,
@@ -176,8 +312,13 @@ __all__ = [
     "DEFAULT_MAX_FACTOR",
     "DEFAULT_MIN_FACTOR",
     "HEURISTIC_LABEL",
+    "HNX_CUTOVER_LAST_SESSION",
+    "HOSE_CUTOVER_FIRST_SESSION",
     "AdjustmentEvent",
     "PriceGapAdjustment",
     "adjust_price_gaps",
+    "effective_exchange_on",
     "exchange_daily_limit",
+    "exchange_daily_limit_for_date",
+    "load_hnx_migrated_tickers",
 ]

@@ -10,7 +10,7 @@ from collections.abc import Iterable, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 
 from core.market_rules import DEFAULT_MARKET_RULES
-from data.benchmarks import BENCHMARK_BY_CODE, BENCHMARKS
+from data.benchmarks import BENCHMARKS, Benchmark
 from data.calendar import VIETNAM_UTC_OFFSET, is_trading_day
 from data.v2.intraday.blocks import compute_analytics_blocks
 from data.v2.intraday.schemas import (
@@ -37,6 +37,18 @@ _ACTIVE_PHASES: frozenset[SessionPhase] = frozenset(
 )
 _PROVISIONAL_PHASES: frozenset[SessionPhase] = frozenset(
     {"ATO", "CONTINUOUS_AM", "LUNCH_BREAK", "CONTINUOUS_PM", "ATC"}
+)
+
+#: Active canonical benchmark indices included in live intraday streams
+#: (excludes discontinued indices such as ``HNXINDEX``).
+ACTIVE_INTRADAY_BENCHMARKS: tuple[Benchmark, ...] = tuple(
+    b for b in BENCHMARKS if b.discontinued_after is None
+)
+ACTIVE_INTRADAY_BENCHMARK_BY_CODE: dict[str, Benchmark] = {
+    b.code: b for b in ACTIVE_INTRADAY_BENCHMARKS
+}
+ACTIVE_INTRADAY_INDEX_CODES: tuple[str, ...] = tuple(
+    b.code for b in ACTIVE_INTRADAY_BENCHMARKS
 )
 
 
@@ -203,9 +215,9 @@ def build_intraday_index_quote(
     now_ict: datetime,
     is_provisional: bool,
 ) -> IntradayIndexQuote | None:
-    """Convert a :class:`RawIntradayIndexQuote` into a canonical :class:`IntradayIndexQuote`."""
+    """Convert a :class:`RawIntradayIndexQuote` into an active canonical :class:`IntradayIndexQuote`."""
     code = raw.code.strip().upper()
-    benchmark = BENCHMARK_BY_CODE.get(code)
+    benchmark = ACTIVE_INTRADAY_BENCHMARK_BY_CODE.get(code)
     if benchmark is None:
         return None
 
@@ -265,8 +277,9 @@ def reduce_snapshot(
       upstream response, updating their ``is_provisional`` flag to match ``session_phase``.
     - Filters incoming rows to ``symbol_set`` when ``symbol_set`` is non-empty.
     - Merges live benchmark index quotes ordered canonically
-      (``VNINDEX``, ``VN30``, ``HNXINDEX``, ``UPCOMINDEX``), retaining last-known
-      indices when ``raw_indices`` is omitted or empty.
+      (``VNINDEX``, ``VN30``, ``UPCOMINDEX``; discontinued indices such as
+      ``HNXINDEX`` are excluded), retaining last-known active indices when
+      ``raw_indices`` is omitted or empty.
     - Recomputes pre-aggregated analytics blocks once inside the reducer.
     """
     moment = to_ict(now_ict)
@@ -309,7 +322,7 @@ def reduce_snapshot(
     merged_indices: dict[str, IntradayIndexQuote] = {}
     if prev_snapshot is not None:
         for prev_idx in prev_snapshot.indices:
-            if prev_idx.code not in BENCHMARK_BY_CODE:
+            if prev_idx.code not in ACTIVE_INTRADAY_BENCHMARK_BY_CODE:
                 continue
             if prev_idx.is_provisional != provisional:
                 merged_indices[prev_idx.code] = prev_idx.model_copy(
@@ -329,7 +342,9 @@ def reduce_snapshot(
                 merged_indices[built_idx.code] = built_idx
 
     ordered_indices = [
-        merged_indices[b.code] for b in BENCHMARKS if b.code in merged_indices
+        merged_indices[b.code]
+        for b in ACTIVE_INTRADAY_BENCHMARKS
+        if b.code in merged_indices
     ]
 
     blocks = compute_analytics_blocks(merged)
@@ -458,6 +473,9 @@ def update_minute_bars(
 
 
 __all__ = [
+    "ACTIVE_INTRADAY_BENCHMARKS",
+    "ACTIVE_INTRADAY_BENCHMARK_BY_CODE",
+    "ACTIVE_INTRADAY_INDEX_CODES",
     "ATC_START",
     "ATO_START",
     "CONTINUOUS_AM_START",

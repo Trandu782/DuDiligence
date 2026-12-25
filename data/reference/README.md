@@ -44,3 +44,32 @@ a sector.
 
 No fabricated fallback is used for a missing sector: the feature is hidden or
 disabled instead (see `docs/V2_DATA_GAPS.md`).
+
+## `archive/hnx_2026_12_23/` (Circular 139/2025/TT-BTC cutover archive)
+
+Under Vietnam's Circular 139/2025/TT-BTC, **2026-12-23** was the final trading
+session for HNX-listed equities and `HNX-Index` (`HNXINDEX`). Trading of those
+299 stocks was suspended on **2026-12-24 – 2026-12-25** and resumed on **HOSE**
+on **2026-12-28** (daily price limit shifting from ±10% to ±7%), while
+`HNXINDEX` was permanently discontinued (`UPCOMINDEX` remains active).
+
+`scripts/archive_hnx_history.py` exports a permanent snapshot from the database
+into `data/reference/archive/hnx_2026_12_23/`:
+
+- `hnxindex_daily.csv`: all stored `indices_daily` rows for `HNXINDEX` through
+  `2026-12-23` (`index_code,date,open,high,low,close,adj_close,volume,value,source`).
+- `hnx_listed_tickers_2026_12_23.csv`: all `v2_ticker_master` rows where
+  `exchange == "HNX"` prior to the Dec 28 cutover (`ticker,exchange,as_of`).
+
+`data.v2.adjustment.load_hnx_migrated_tickers` reads
+`hnx_listed_tickers_2026_12_23.csv` so `adjust_price_gaps()` continues to apply
+the ±10% HNX daily price limit to bars on or before `2026-12-23` and the ±7%
+HOSE limit to bars on or after `2026-12-28` even after `v2_ticker_master`
+updates those tickers to `HOSE`.
+
+To regenerate or refresh the archive against a specific database (for example,
+the latest R2 SQLite snapshot pulled locally):
+
+```bash
+python scripts/archive_hnx_history.py --database-url sqlite:///vnopt.db
+```

@@ -477,13 +477,13 @@ def test_reduce_snapshot_orders_indices_and_retains_on_failure() -> None:
         provider_used="vps",
         raw_indices=raw_indices,
     )
-    assert [idx.code for idx in snap1.indices] == ["VNINDEX", "VN30", "HNXINDEX", "UPCOMINDEX"]
-    assert [idx.name for idx in snap1.indices] == ["VN-Index", "VN30", "HNX-Index", "UPCoM-Index"]
-    assert [idx.exchange for idx in snap1.indices] == ["HOSE", "HOSE", "HNX", "UPCoM"]
+    assert [idx.code for idx in snap1.indices] == ["VNINDEX", "VN30", "UPCOMINDEX"]
+    assert [idx.name for idx in snap1.indices] == ["VN-Index", "VN30", "UPCoM-Index"]
+    assert [idx.exchange for idx in snap1.indices] == ["HOSE", "HOSE", "UPCoM"]
     assert all(idx.is_provisional is True for idx in snap1.indices)
 
     # Next poll where index provider fails (raw_indices=None) during CLOSED phase:
-    # last-known indices are retained and transitioned to settled (is_provisional=False).
+    # last-known active indices are retained and transitioned to settled (is_provisional=False).
     snap2 = reduce_snapshot(
         snap1,
         raw_quotes,
@@ -493,7 +493,7 @@ def test_reduce_snapshot_orders_indices_and_retains_on_failure() -> None:
         provider_used="vps",
         raw_indices=None,
     )
-    assert [idx.code for idx in snap2.indices] == ["VNINDEX", "VN30", "HNXINDEX", "UPCOMINDEX"]
+    assert [idx.code for idx in snap2.indices] == ["VNINDEX", "VN30", "UPCOMINDEX"]
     assert all(idx.is_provisional is False for idx in snap2.indices)
     assert snap2.indices[0].value == 1662.02
 
@@ -566,11 +566,11 @@ def test_build_intraday_index_quote_enforces_sign() -> None:
     # Flat day zeroes out stale non-zero change/change_pct
     flat = build_intraday_index_quote(
         RawIntradayIndexQuote(
-            code="HNXINDEX",
-            value=226.83,
-            ref_value=226.83,
-            change=1.49,
-            change_pct=0.66,
+            code="UPCOMINDEX",
+            value=119.24,
+            ref_value=119.24,
+            change=0.24,
+            change_pct=0.20,
         ),
         now_ict=now,
         is_provisional=True,
@@ -578,6 +578,20 @@ def test_build_intraday_index_quote_enforces_sign() -> None:
     assert flat is not None
     assert flat.change == 0.0
     assert flat.change_pct == 0.0
+
+    # Discontinued HNXINDEX is excluded from live intraday quotes
+    discontinued = build_intraday_index_quote(
+        RawIntradayIndexQuote(
+            code="HNXINDEX",
+            value=228.32,
+            ref_value=226.83,
+            change=1.49,
+            change_pct=0.66,
+        ),
+        now_ict=now,
+        is_provisional=True,
+    )
+    assert discontinued is None
 
     # Zero ref_value stays at 0.0 / 0.0
     no_ref = build_intraday_index_quote(

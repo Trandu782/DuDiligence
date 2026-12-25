@@ -203,12 +203,17 @@ def test_options_publish_metrics_benchmarks_and_defaults(client: TestClient) -> 
     body = response.json()
 
     assert {item["id"] for item in body["metrics"]} >= _REGISTERED_METRICS
-    assert {item["code"] for item in body["benchmarks"]} >= {
+    by_code = {item["code"]: item for item in body["benchmarks"]}
+    assert set(by_code) >= {
         "VNINDEX",
         "VN30",
         "HNXINDEX",
         "UPCOMINDEX",
     }
+    assert by_code["HNXINDEX"]["discontinued_after"] == "2026-12-23"
+    assert by_code["VNINDEX"]["discontinued_after"] is None
+    assert by_code["VN30"]["discontinued_after"] is None
+    assert by_code["UPCOMINDEX"]["discontinued_after"] is None
     assert body["defaults"]["benchmark"] == "VNINDEX"
     assert body["defaults"]["confidence"] == pytest.approx(0.95)
 
@@ -490,6 +495,112 @@ def test_unknown_metric_is_422(client: TestClient) -> None:
 def test_unknown_benchmark_is_422(client: TestClient) -> None:
     response = client.post("/api/v1/risk", json=_payload(benchmark="NOTREAL"))
     assert response.status_code == 422
+
+
+def test_historical_hnxindex_analysis_and_post_cutover_error(
+    tmp_path, monkeypatch
+) -> None:
+    """Historical HNXINDEX queries through 2026-12-23 still succeed cleanly."""
+    hist_start = date(2026, 6, 1)
+    hist_end = date(2026, 12, 22)
+    post_cutover_today = date(2026, 12, 29)
+    days = (hist_end - hist_start).days + 1
+
+    monkeypatch.setenv("VNOPT_DATABASE_URL", f"sqlite:///{tmp_path / 'risk_hnx.db'}")
+    monkeypatch.setenv("VNOPT_PROVIDER_ORDER", "kbs")
+    get_settings.cache_clear()
+    context = DataContext(
+        get_settings(),
+        http=StaticHttpClient({}),
+        today_provider=lambda: post_cutover_today,
+    )
+    create_all(context.engine)
+    data_pkg.set_context(context)
+    try:
+        with session_scope(context.session_factory) as session:
+            store = V2Store(session)
+            indices = SqlIndexRepository(session)
+            seed = (("AAA", 50_000.0, 0.0), ("BBB", 30_000.0, 2.0))
+            store.upsert_ticker_master(
+                [
+                    TickerRecord(
+                        ticker=code,
+                        exchange="HOSE",
+                        security_type="stock",
+                        source="test",
+                        data_as_of=post_cutover_today,
+                    )
+                    for code, _, _ in seed
+                ]
+            )
+            for code, base, phase in seed:
+                store.upsert_prices(
+                    code,
+                    _v2_bars(hist_start, days + 10, base=base, phase=phase),
+                    price_adjustment_basis="ssi_adjusted",
+                    data_as_of=post_cutover_today,
+                )
+            indices.upsert_many(
+                "HNXINDEX", _price_series(hist_start, days, base=225.0, phase=1.0)
+            )
+
+        with TestClient(create_app()) as test_client:
+            # 1. Historical /api/v1/risk query ending on 2026-12-22 succeeds
+            risk_resp = test_client.post(
+                "/api/v1/risk",
+                json={
+                    "weights": {"AAA": 0.6, "BBB": 0.4},
+                    "symbols": ["AAA", "BBB"],
+                    "start": hist_start.isoformat(),
+                    "end": hist_end.isoformat(),
+                    "benchmark": "HNXINDEX",
+                },
+            )
+            assert risk_resp.status_code == 200, risk_resp.text
+            assert risk_resp.json()["benchmark"] == "HNXINDEX"
+
+            # 2. Historical /api/v1/risk/compare query succeeds
+            compare_resp = test_client.post(
+                "/api/v1/risk/compare",
+                json={
+                    "symbols": ["AAA", "BBB"],
+                    "start": hist_start.isoformat(),
+                    "end": hist_end.isoformat(),
+                    "benchmark": "HNXINDEX",
+                },
+            )
+            assert compare_resp.status_code == 200, compare_resp.text
+            assert compare_resp.json()["benchmark"] == "HNXINDEX"
+
+            # 3. Historical /api/v1/universe/compare query succeeds
+            univ_resp = test_client.post(
+                "/api/v1/universe/compare",
+                json={
+                    "symbols": ["AAA", "BBB"],
+                    "start": hist_start.isoformat(),
+                    "end": hist_end.isoformat(),
+                    "benchmark": "HNXINDEX",
+                },
+            )
+            assert univ_resp.status_code == 200, univ_resp.text
+            assert univ_resp.json()["benchmark"]["code"] == "HNXINDEX"
+
+            # 4. Querying HNXINDEX strictly after 2026-12-23 returns 422 with archived note
+            post_resp = test_client.post(
+                "/api/v1/risk/compare",
+                json={
+                    "symbols": ["AAA", "BBB"],
+                    "start": "2026-12-24",
+                    "end": "2026-12-29",
+                    "benchmark": "HNXINDEX",
+                },
+            )
+            assert post_resp.status_code == 422
+            assert "archived" in post_resp.json()["detail"]
+            assert "2026-12-23" in post_resp.json()["detail"]
+    finally:
+        data_pkg.set_context(None)
+        get_settings.cache_clear()
 
 
 def test_empty_symbols_are_422(client: TestClient) -> None:

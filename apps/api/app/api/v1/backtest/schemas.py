@@ -83,7 +83,10 @@ class BacktestRequest(BaseModel):
     max_weight: float = Field(default=DEFAULT_MAX_WEIGHT, gt=0.0, le=1.0)
     max_sector_weight: float | None = Field(default=None, gt=0.0, le=1.0)
     sectors: dict[TickerSymbol, str] | None = None
-    benchmark: str = "VNINDEX"
+    benchmark: str = Field(
+        default="VNINDEX",
+        description="Benchmark index code (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).",
+    )
     settings: UserSettings | None = None
     precomputed_returns: PrecomputedReturnsPayload | None = None
     target_weights: dict[TickerSymbol, FiniteFloat] | None = None

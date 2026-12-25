@@ -110,8 +110,16 @@ from data.v2.schemas import (
 from data.v2.store import V2Store
 from data.v2.universe import UniverseBuild, build_universe, validate_vn30_subset
 
-#: Benchmarks maintained by the V2 pipeline (VCI index bars; covers all Risk options).
-V2_BENCHMARKS: tuple[str, ...] = ("VNINDEX", "VN30", "VN100", "HNXINDEX", "UPCOMINDEX")
+#: Active benchmarks maintained on every V2 precompute sync (covers active Risk options).
+ACTIVE_V2_BENCHMARKS: tuple[str, ...] = ("VNINDEX", "VN30", "VN100", "UPCOMINDEX")
+
+#: Discontinued benchmarks whose final trading session has passed. Stored historical
+#: rows stay in ``indices_daily``; ``_sync_benchmarks`` never requests them past their
+#: discontinuation date.
+ARCHIVED_V2_BENCHMARKS: dict[str, date] = {"HNXINDEX": date(2026, 12, 23)}
+
+#: Active V2 benchmarks (retained alias for callers importing ``V2_BENCHMARKS``).
+V2_BENCHMARKS: tuple[str, ...] = ACTIVE_V2_BENCHMARKS
 
 #: Cap on the number of individual ratio findings the job logs per run; the rest
 #: are summarised in one line. ``scripts/verify_v2_ratios.py`` prints the full set.
@@ -190,24 +198,37 @@ def sources_from_context(context: V2DataContext) -> PrecomputeSources:
     """Wire the real adapters into :class:`PrecomputeSources`."""
     http = context.http
     settings = context.settings
+    logger = logging.getLogger("data.v2.precompute")
     ssi_master = build_symbol_master("ssi_statistics", http, settings)
     kbs_master = build_symbol_master("kbs", http, settings)
     sector_map = build_sector_map("ssi_statistics", http, settings)
     members = build_constituents("kbs", http, settings)
-    index_bars = build_ohlcv("vci", http, settings)
+    vci_ohlcv = build_ohlcv("vci", http, settings)
+    kbs_ohlcv = build_ohlcv("kbs", http, settings)
     stock_bars = build_ohlcv("ssi_statistics", http, settings)
-    screen = build_ohlcv("kbs", http, settings)
     profiles = build_company_profile("ssi_statistics", http, settings)
     actions = build_corporate_actions("ssi_statistics", http, settings)
     ratios = build_ratios("ssi_statistics", http, settings)
+
+    def _index_bars(index_code: str, start: date, end: date) -> list[AdjustedOHLCV]:
+        try:
+            return vci_ohlcv.get_index_ohlcv(index_code, start, end)
+        except DataError as exc:
+            logger.warning(
+                "benchmark %s: vci failed (%s); falling back to kbs",
+                index_code,
+                exc,
+            )
+            return kbs_ohlcv.get_index_ohlcv(index_code, start, end)
+
     return PrecomputeSources(
         ssi_symbol_master=ssi_master.get_symbol_master,
         kbs_symbol_master=kbs_master.get_symbol_master,
         sectors=sector_map.get_sector_map_all,
         index_members=members.get_index_constituents,
-        index_bars=index_bars.get_index_ohlcv,
+        index_bars=_index_bars,
         stock_bars=stock_bars.get_ohlcv,
-        screen_bars=screen.get_ohlcv,
+        screen_bars=kbs_ohlcv.get_ohlcv,
         company_profile=profiles.get_company_profile,
         corporate_actions=actions.get_corporate_actions,
         ratios=ratios.get_ratios,
@@ -656,7 +677,11 @@ class V2PrecomputeService:
         """
         processed = 0
         failures = 0
-        for code in V2_BENCHMARKS:
+        benchmarks_to_sync: list[str] = list(ACTIVE_V2_BENCHMARKS)
+        for archived_code, cutoff in ARCHIVED_V2_BENCHMARKS.items():
+            if target <= cutoff:
+                benchmarks_to_sync.append(archived_code)
+        for code in benchmarks_to_sync:
             with session_scope(self._session_factory) as session:
                 latest = SqlIndexRepository(session).latest_date(code)
             if mode == "incremental" and latest is not None and latest >= target:
@@ -944,7 +969,7 @@ class V2PrecomputeService:
                 bars = [bar for bar in bars if bar.date > overlap_end]
         if not bars:
             return _PreparedPriceFetch(ticker=ticker, latest=latest, state="done")
-        prepared, basis = self._prepare_bars(exchange, bars)
+        prepared, basis = self._prepare_bars(exchange, bars, ticker=ticker)
         return _PreparedPriceFetch(
             ticker=ticker,
             latest=latest,
@@ -1193,12 +1218,12 @@ class V2PrecomputeService:
         return bool(volumes) and median(volumes) >= threshold
 
     def _prepare_bars(
-        self, exchange: str, bars: list[AdjustedOHLCV]
+        self, exchange: str, bars: list[AdjustedOHLCV], *, ticker: str | None = None
     ) -> tuple[list[AdjustedOHLCV], str]:
         """Return the bars to store plus the price-adjustment basis that produced them."""
         if any(bar.close_raw is not None for bar in bars):
             return list(bars), "ssi_adjusted"
-        result = adjust_price_gaps(bars, exchange=exchange, rules=self._rules)
+        result = adjust_price_gaps(bars, exchange=exchange, ticker=ticker, rules=self._rules)
         if result.events:
             return result.bars, "price_gap_heuristic"
         return list(bars), "raw"
@@ -1954,6 +1979,8 @@ class V2PrecomputeService:
 
 
 __all__ = [
+    "ACTIVE_V2_BENCHMARKS",
+    "ARCHIVED_V2_BENCHMARKS",
     "PRE_SCREEN_LOG_LIMIT",
     "PROGRESS_LOG_EVERY",
     "RATIO_WARNING_LOG_LIMIT",

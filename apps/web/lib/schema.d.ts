@@ -93,7 +93,7 @@ export interface paths {
         };
         /**
          * Get Index Prices
-         * @description Return daily prices for a benchmark index (VNINDEX, VN30, ...).
+         * @description Return daily prices for a benchmark index (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).
          */
         get: operations["get_index_prices_api_v1_data_index__index_code__get"];
         put?: never;
@@ -1223,6 +1223,7 @@ export interface components {
         BacktestRequest: {
             /**
              * Benchmark
+             * @description Benchmark index code (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).
              * @default VNINDEX
              */
             benchmark: string;
@@ -1377,6 +1378,11 @@ export interface components {
         BenchmarkOption: {
             /** Code */
             code: string;
+            /**
+             * Discontinued After
+             * @description Last trading date for archived indices (null for active indices).
+             */
+            discontinued_after?: string | null;
             /** Exchange */
             exchange: string;
             /** Name */
@@ -3622,7 +3628,7 @@ export interface components {
         RiskCompareRequest: {
             /**
              * Benchmark
-             * @description Benchmark index code (VNINDEX, VN30, HNXINDEX, UPCOMINDEX).
+             * @description Benchmark index code (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).
              * @default VNINDEX
              */
             benchmark: string;
@@ -3721,7 +3727,7 @@ export interface components {
         RiskRequest: {
             /**
              * Benchmark
-             * @description Benchmark index code (VNINDEX, VN30, HNXINDEX, UPCOMINDEX).
+             * @description Benchmark index code (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).
              * @default VNINDEX
              */
             benchmark: string;
@@ -4059,7 +4065,10 @@ export interface components {
         StrategyLabOptionsResponse: {
             /** Allocation Strategies */
             allocation_strategies: components["schemas"]["StrategyLabComponentOption"][];
-            /** Benchmarks */
+            /**
+             * Benchmarks
+             * @description Supported benchmark index codes (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).
+             */
             benchmarks: string[];
             /** Cash Yield Modes */
             cash_yield_modes: components["schemas"]["CashYieldMode"][];
@@ -4087,6 +4096,7 @@ export interface components {
         StrategyLabRunRequest: {
             /**
              * Benchmark
+             * @description Benchmark index code (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).
              * @default VNINDEX
              */
             benchmark: string;
@@ -4423,7 +4433,7 @@ export interface components {
         UniverseCompareRequest: {
             /**
              * Benchmark
-             * @description Benchmark index code (VNINDEX, VN30, HNXINDEX, UPCOMINDEX).
+             * @description Benchmark index code (VNINDEX, VN30, UPCOMINDEX; HNXINDEX archived, data through 2026-12-23).
              * @default VNINDEX
              */
             benchmark: string;

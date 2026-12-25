@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { inputClass, inputCompactClass, selectClass } from "@/components/ui/Field";
 import { XIcon } from "@/components/ui/Icons";
-import type { SymbolInfo } from "@/lib/api";
+import { formatBenchmarkCodeLabel, type SymbolInfo } from "@/lib/api";
 import type {
   StrategyLabOptionsResponse,
   StrategySpecRequest,
@@ -502,7 +502,7 @@ export function StrategyLabControls({
             >
               {benchmarkChoices.map((code) => (
                 <option key={code} value={code}>
-                  {code}
+                  {formatBenchmarkCodeLabel(code)}
                 </option>
               ))}
             </select>

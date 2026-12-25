@@ -4,7 +4,20 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from data.v2.adjustment import HEURISTIC_LABEL, adjust_price_gaps, exchange_daily_limit
+import pytest
+
+from data.v2.adjustment import (
+    HEURISTIC_LABEL,
+    HNX_CUTOVER_LAST_SESSION,
+    HOSE_CUTOVER_FIRST_SESSION,
+    adjust_price_gaps,
+    effective_exchange_on,
+    exchange_daily_limit,
+    exchange_daily_limit_for_date,
+    load_hnx_migrated_tickers,
+)
+from data.v2.adjustment_quality import find_adjustment_anomalies
+from data.v2.quality import SuspiciousReturnsCheck, V2QualityContext
 from data.v2.schemas import AdjustedOHLCV
 
 
@@ -106,3 +119,70 @@ def test_exchange_daily_limit_is_case_insensitive() -> None:
     assert exchange_daily_limit("HNX") == 0.10
     assert exchange_daily_limit("upcom") == 0.15
     assert exchange_daily_limit("unknown") == 0.07
+
+
+def test_migrated_hnx_ticker_uses_date_aware_limits() -> None:
+    """Migrated HNX -> HOSE stocks use ±10% through 2026-12-23 and ±7% from 2026-12-28."""
+    archived = load_hnx_migrated_tickers()
+    assert "PVS" in archived
+    assert "VCB" not in archived
+
+    assert effective_exchange_on(date(2026, 12, 22), "HOSE", ticker="PVS") == "HNX"
+    assert effective_exchange_on(HNX_CUTOVER_LAST_SESSION, "HOSE", ticker="PVS") == "HNX"
+    assert effective_exchange_on(HOSE_CUTOVER_FIRST_SESSION, "HOSE", ticker="PVS") == "HOSE"
+    assert effective_exchange_on(date(2026, 12, 29), "HOSE", ticker="PVS") == "HOSE"
+    assert exchange_daily_limit_for_date(date(2026, 12, 22), "HOSE", ticker="PVS") == 0.10
+    assert exchange_daily_limit_for_date(date(2026, 12, 29), "HOSE", ticker="PVS") == 0.07
+
+    # Series for a migrated HNX stock after ticker_master flips to HOSE:
+    # - 2026-12-22: +9.5% move (legal on HNX ±10%, must NOT be adjusted)
+    # - 2026-12-24..25: suspended (resumes 2026-12-28 on HOSE)
+    # - 2026-12-29: -8.5% gap (exceeds HOSE ±7% + 0.5% buffer, MUST be caught)
+    bars = [
+        _bar(date(2026, 12, 18), 100.0),
+        _bar(date(2026, 12, 21), 100.0),
+        _bar(date(2026, 12, 22), 109.5),  # +9.5% on HNX
+        _bar(date(2026, 12, 23), 109.5),
+        _bar(date(2026, 12, 28), 109.5),
+        _bar(date(2026, 12, 29), 100.1925),  # -8.5% on HOSE
+    ]
+
+    result = adjust_price_gaps(bars, exchange="HOSE", ticker="PVS")
+    assert [event.date for event in result.events] == [date(2026, 12, 29)]
+    # Relative move between 2026-12-21 and 2026-12-22 is preserved at +9.5%
+    assert result.bars[2].close / result.bars[1].close - 1.0 == pytest.approx(0.095)
+
+    # A native HOSE ticker with the identical 9.5% move on 2026-12-22 IS flagged as a gap.
+    hose_result = adjust_price_gaps(bars, exchange="HOSE", ticker="VCB")
+    assert [event.date for event in hose_result.events] == [
+        date(2026, 12, 22),
+        date(2026, 12, 29),
+    ]
+
+
+def test_prior_exchange_override_controls_date_aware_limit() -> None:
+    bars = [
+        _bar(date(2026, 12, 18), 100.0),
+        _bar(date(2026, 12, 21), 100.0),
+        _bar(date(2026, 12, 22), 109.5),
+        _bar(date(2026, 12, 23), 109.5),
+    ]
+    result = adjust_price_gaps(
+        bars,
+        exchange="HOSE",
+        prior_exchange=("HNX", date(2026, 12, 23)),
+    )
+    assert result.events == []
+
+
+def test_quality_checks_use_widest_limit_for_historical_hnx_moves() -> None:
+    """SuspiciousReturnsCheck and find_adjustment_anomalies keep widest 15% threshold."""
+    bars = [
+        _bar(date(2026, 12, 18), 100.0),
+        _bar(date(2026, 12, 21), 100.0),
+        _bar(date(2026, 12, 22), 109.5),  # +9.5% historical HNX move
+        _bar(date(2026, 12, 23), 109.5),
+    ]
+    ctx = V2QualityContext(ticker="PVS", exchange="HOSE", bars=bars)
+    assert SuspiciousReturnsCheck().run(ctx) == []
+    assert find_adjustment_anomalies("PVS", bars) == []

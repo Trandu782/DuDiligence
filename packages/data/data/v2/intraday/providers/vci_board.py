@@ -35,11 +35,10 @@ from data.v2.intraday.schemas import RawIntradayIndexQuote, RawIntradayQuote
 _VCI_VALUE_MULTIPLIER = 1_000_000.0
 _VCI_ORIGIN = "https://trading.vietcap.com.vn"
 _VCI_REFERER = "https://trading.vietcap.com.vn/"
-_VCI_INDEX_SYMBOLS: tuple[str, ...] = ("VNINDEX", "VN30", "HNXIndex", "HNXUpcomIndex")
+_VCI_INDEX_SYMBOLS: tuple[str, ...] = ("VNINDEX", "VN30", "HNXUpcomIndex")
 _VCI_INDEX_CODE_MAP: dict[str, str] = {
     "VNINDEX": "VNINDEX",
     "VN30": "VN30",
-    "HNXINDEX": "HNXINDEX",
     "HNXUPCOMINDEX": "UPCOMINDEX",
 }
 
@@ -252,7 +251,7 @@ class VciBoardProvider:
         return combined
 
     async def fetch_indices(self) -> list[RawIntradayIndexQuote]:
-        """Fetch live quotes for Vietnam's 4 canonical benchmark indices in one POST."""
+        """Fetch live quotes for Vietnam's 3 active canonical benchmark indices in one POST."""
         headers = {
             "User-Agent": self._settings.user_agent,
             "Accept": "application/json",

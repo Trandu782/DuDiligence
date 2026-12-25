@@ -38,11 +38,10 @@ _EXCHANGE_TO_SSI_PATH: dict[str, str] = {
     "HNX": "hnx",
     "UPCOM": "upcom",
 }
-_SSI_INDEX_IDS: tuple[str, ...] = ("VNINDEX", "VN30", "HNXIndex", "HNXUpcomIndex")
+_SSI_INDEX_IDS: tuple[str, ...] = ("VNINDEX", "VN30", "HNXUpcomIndex")
 _SSI_INDEX_CODE_MAP: dict[str, str] = {
     "VNINDEX": "VNINDEX",
     "VN30": "VN30",
-    "HNXINDEX": "HNXINDEX",
     "HNXUPCOMINDEX": "UPCOMINDEX",
 }
 
@@ -246,7 +245,7 @@ class SsiBoardProvider:
         return combined
 
     async def fetch_indices(self) -> list[RawIntradayIndexQuote]:
-        """Fetch live quotes for Vietnam's 4 canonical benchmark indices in one POST."""
+        """Fetch live quotes for Vietnam's 3 active canonical benchmark indices in one POST."""
         headers = {
             "User-Agent": self._settings.user_agent,
             "Accept": "application/json",

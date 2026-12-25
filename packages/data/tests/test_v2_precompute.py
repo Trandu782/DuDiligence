@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime, time, timedelta
 import pytest
 from sqlalchemy import event, select
 from sqlalchemy.orm import Session, sessionmaker
+from support import load_fixture
 
 from core.market_rules import DEFAULT_MARKET_RULES
 from data.calendar import VIETNAM_UTC_OFFSET
@@ -17,11 +18,16 @@ from data.db.base import create_all, create_engine_for, create_session_factory, 
 from data.db.models import V2Progress
 from data.db.repositories import SqlIndexRepository
 from data.errors import NetworkError
+from data.http import HttpResponse
+from data.models import PriceBar
+from data.offline import StaticHttpClient
 from data.v2.config import V2DataSettings
+from data.v2.context import V2DataContext
 from data.v2.precompute import (
     RATIO_WARNING_LOG_LIMIT,
     PrecomputeSources,
     V2PrecomputeService,
+    sources_from_context,
 )
 from data.v2.precompute_schemas import ProgressRecord, RatioRecord, TickerRecord
 from data.v2.reader import V2Reader, sector_coverage
@@ -1700,6 +1706,101 @@ def test_precompute_ratios_preserves_existing_tcbs_keys_on_overlap(
         assert after.ratios["cir"] == pytest.approx(31.6)
         assert after.ratios["ldr"] == pytest.approx(101.9)
         assert after.ratios["eps"] == pytest.approx(4990.0)
+
+
+def test_sync_benchmarks_skips_hnxindex_after_cutover_and_preserves_history(
+    factory: sessionmaker[Session],
+) -> None:
+    """After 2026-12-23, _sync_benchmarks never requests HNXINDEX and keeps stored rows."""
+    historical_day = date(2026, 12, 23)
+    with session_scope(factory) as session:
+        SqlIndexRepository(session).upsert_many(
+            "HNXINDEX",
+            [
+                PriceBar(
+                    date=historical_day,
+                    open=260.0,
+                    high=262.0,
+                    low=259.0,
+                    close=261.5,
+                    adj_close=261.5,
+                    volume=50_000_000,
+                    value=None,
+                    source="vci",
+                )
+            ],
+        )
+
+    fake = _fake()
+    post_cutover = date(2026, 12, 28)
+    service = _service(factory, fake.to_sources(), _Clock(post_cutover))
+
+    step = service._sync_benchmarks(post_cutover, mode="incremental", start=date(2026, 12, 1))
+    assert step.ok
+    requested_codes = {code for code, _, _ in fake.index_calls}
+    assert requested_codes == {"VNINDEX", "VN30", "VN100", "UPCOMINDEX"}
+    assert "HNXINDEX" not in requested_codes
+
+    # Full mode after 2026-12-23 also skips HNXINDEX.
+    fake.index_calls.clear()
+    full_step = service._sync_benchmarks(post_cutover, mode="full", start=date(2026, 12, 1))
+    assert full_step.ok
+    assert "HNXINDEX" not in {code for code, _, _ in fake.index_calls}
+
+    # Existing historical HNXINDEX row is preserved untouched.
+    with session_scope(factory) as session:
+        repo = SqlIndexRepository(session)
+        assert repo.count("HNXINDEX") == 1
+        assert repo.latest_date("HNXINDEX") == historical_day
+
+
+def test_sources_from_context_index_bars_fails_over_vci_to_kbs_on_http_400(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """When VCI returns HTTP 400 for an index, index_bars logs a warning and uses KBS."""
+    client = StaticHttpClient(
+        {
+            "/chart/OHLCChart/gap-chart": HttpResponse(
+                400, '{"error": "bad request"}', "https://trading.vietcap.com.vn/api/chart"
+            ),
+            "/index/VNINDEX/data_day": load_fixture("v2/kbs_bars.json"),
+        }
+    )
+    context = V2DataContext(settings=V2DataSettings(), http=client)
+    sources = sources_from_context(context)
+
+    with caplog.at_level(logging.WARNING, logger="data.v2.precompute"):
+        bars = sources.index_bars("VNINDEX", date(2024, 12, 1), date(2024, 12, 31))
+
+    assert len(bars) == 22
+    assert all(bar.source == "kbs" for bar in bars)
+    assert any(
+        "VNINDEX" in rec.message
+        and "falling back to kbs" in rec.message
+        and "bad request" in rec.message
+        for rec in caplog.records
+    )
+
+
+def test_prepare_bars_uses_date_aware_limit_for_migrated_hnx_ticker(
+    factory: sessionmaker[Session],
+) -> None:
+    """_prepare_bars wires ticker into adjust_price_gaps so pre-cutover 9.5% moves stay raw."""
+    service = _service(factory, _fake().to_sources(), _Clock(date(2026, 12, 29)))
+    raw_bars = [
+        AdjustedOHLCV(
+            date=day, open=close, high=close, low=close, close=close, volume=1000, source="kbs"
+        )
+        for day, close in (
+            (date(2026, 12, 18), 100.0),
+            (date(2026, 12, 21), 100.0),
+            (date(2026, 12, 22), 109.5),  # +9.5% on HNX
+            (date(2026, 12, 23), 109.5),
+        )
+    ]
+    prepared, basis = service._prepare_bars("HOSE", raw_bars, ticker="PVS")
+    assert basis == "raw"
+    assert [bar.close for bar in prepared] == [100.0, 100.0, 109.5, 109.5]
 
 
 
