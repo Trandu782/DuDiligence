@@ -54,6 +54,18 @@ export interface IntradayMinuteBarInput {
   volume: number;
 }
 
+export interface LiveSessionQuoteInput {
+  open?: number | null;
+  high?: number | null;
+  low?: number | null;
+  close?: number | null;
+  match_price?: number | null;
+  volume?: number | null;
+  total_volume?: number | null;
+  ref_price?: number | null;
+  updated_at?: string | null;
+}
+
 const ICT_DATE_FMT = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Ho_Chi_Minh",
   year: "numeric",
@@ -278,6 +290,149 @@ export function mapIntradayMinuteBars(
   }));
 
   return { candles, volumes };
+}
+
+function positiveOrNull(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function nonNegativeOrNull(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function resolveSessionIctDate(
+  sessionDate: Date | string | null | undefined,
+  quoteUpdatedAt: string | null | undefined,
+  lastBarMs: number | null,
+): string {
+  if (typeof sessionDate === "string") {
+    const trimmed = sessionDate.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      return trimmed;
+    }
+    const parsed = Date.parse(trimmed);
+    if (Number.isFinite(parsed)) {
+      return ICT_DATE_FMT.format(new Date(parsed));
+    }
+  } else if (sessionDate instanceof Date && Number.isFinite(sessionDate.getTime())) {
+    return ICT_DATE_FMT.format(sessionDate);
+  }
+
+  if (typeof quoteUpdatedAt === "string") {
+    const parsed = Date.parse(quoteUpdatedAt);
+    if (Number.isFinite(parsed)) {
+      return ICT_DATE_FMT.format(new Date(parsed));
+    }
+  }
+
+  if (lastBarMs !== null && Number.isFinite(lastBarMs)) {
+    return ICT_DATE_FMT.format(new Date(lastBarMs));
+  }
+
+  return todayIctIsoDate(new Date());
+}
+
+/**
+ * Aggregate intraday minute bars and/or a live full-session quote into at most
+ * 1 candlestick + 1 volume bar keyed by the session's ICT ISO date (`YYYY-MM-DD`).
+ */
+export function buildSingleSessionCandle(
+  bars: ReadonlyArray<IntradayMinuteBarInput>,
+  colors: { up: string; down: string },
+  options?: {
+    liveQuote?: LiveSessionQuoteInput | null;
+    sessionDate?: Date | string | null;
+  },
+): { candles: ChartCandlePoint<string>[]; volumes: ChartVolumePoint<string>[] } {
+  const byTs = new Map<number, IntradayMinuteBarInput & { ms: number }>();
+
+  for (const bar of bars) {
+    if (!isValidOhlc(bar.open, bar.high, bar.low, bar.close)) {
+      continue;
+    }
+    const ms = Date.parse(bar.minute_ts);
+    if (!Number.isFinite(ms)) {
+      continue;
+    }
+    const epochSeconds = Math.floor(ms / 1000);
+    byTs.set(epochSeconds, { ...bar, ms });
+  }
+
+  const sortedBars = Array.from(byTs.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([, bar]) => bar);
+
+  let barsOpen: number | null = null;
+  let barsHigh: number | null = null;
+  let barsLow: number | null = null;
+  let barsClose: number | null = null;
+  let barsVolume = 0;
+  let lastBarMs: number | null = null;
+
+  if (sortedBars.length > 0) {
+    barsOpen = sortedBars[0].open;
+    barsClose = sortedBars[sortedBars.length - 1].close;
+    lastBarMs = sortedBars[sortedBars.length - 1].ms;
+    let hi = -Infinity;
+    let lo = Infinity;
+    for (const bar of sortedBars) {
+      hi = Math.max(hi, bar.open, bar.high, bar.close);
+      lo = Math.min(lo, bar.open, bar.low, bar.close);
+      if (Number.isFinite(bar.volume) && bar.volume > 0) {
+        barsVolume += bar.volume;
+      }
+    }
+    barsHigh = hi;
+    barsLow = lo;
+  }
+
+  const liveQuote = options?.liveQuote ?? null;
+  const quoteOpen = positiveOrNull(liveQuote?.open);
+  const quoteHigh = positiveOrNull(liveQuote?.high);
+  const quoteLow = positiveOrNull(liveQuote?.low);
+  const quoteClose = positiveOrNull(liveQuote?.close) ?? positiveOrNull(liveQuote?.match_price);
+  const quoteRef = positiveOrNull(liveQuote?.ref_price);
+  const quoteVolume =
+    nonNegativeOrNull(liveQuote?.volume) ?? nonNegativeOrNull(liveQuote?.total_volume);
+
+  const close = quoteClose ?? barsClose;
+  if (close === null) {
+    return { candles: [], volumes: [] };
+  }
+
+  const open = quoteOpen ?? barsOpen ?? quoteRef ?? close;
+
+  const highCandidates = [open, close, quoteHigh, barsHigh].filter(
+    (v): v is number => v !== null,
+  );
+  const lowCandidates = [open, close, quoteLow, barsLow].filter(
+    (v): v is number => v !== null,
+  );
+
+  const high = Math.max(...highCandidates);
+  const low = Math.min(...lowCandidates);
+
+  if (!isValidOhlc(open, high, low, close)) {
+    return { candles: [], volumes: [] };
+  }
+
+  const volume =
+    quoteVolume !== null && sortedBars.length > 0
+      ? Math.max(quoteVolume, barsVolume)
+      : (quoteVolume ?? (sortedBars.length > 0 ? barsVolume : 0));
+
+  const time = resolveSessionIctDate(options?.sessionDate, liveQuote?.updated_at, lastBarMs);
+
+  return {
+    candles: [{ time, open, high, low, close, volume }],
+    volumes: [
+      {
+        time,
+        value: volume,
+        color: close >= open ? colors.up : colors.down,
+      },
+    ],
+  };
 }
 
 /** Format a UTC epoch-second timestamp as `HH:MM` in ICT (`Asia/Ho_Chi_Minh`, UTC+7). */

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect } from "react";
+import { memo, useEffect, useMemo } from "react";
 
 import { StockPriceChart } from "@/components/charts/StockPriceChart";
 import { IntradayOrderBook } from "@/components/intraday/IntradayOrderBook";
@@ -37,6 +37,27 @@ export const IntradayTickerDrawer = memo(function IntradayTickerDrawer({
   onClose: () => void;
 }) {
   const symbol = quote?.symbol ?? null;
+  const highPrice = quote?.high_price;
+  const lowPrice = quote?.low_price;
+  const effectivePrice = quote?.effective_price;
+  const totalVolume = quote?.total_volume;
+  const refPrice = quote?.ref_price;
+  const updatedAt = quote?.updated_at;
+
+  const liveQuote = useMemo(
+    () =>
+      symbol
+        ? {
+            high: highPrice,
+            low: lowPrice,
+            close: effectivePrice,
+            total_volume: totalVolume,
+            ref_price: refPrice,
+            updated_at: updatedAt,
+          }
+        : null,
+    [symbol, highPrice, lowPrice, effectivePrice, totalVolume, refPrice, updatedAt],
+  );
 
   useEffect(() => {
     if (!symbol) return;
@@ -173,6 +194,7 @@ export const IntradayTickerDrawer = memo(function IntradayTickerDrawer({
               defaultTimeframe="1d"
               allowIntraday
               refPrice={quote.ref_price}
+              liveQuote={liveQuote}
               refreshKey={asOf}
               height={320}
             />

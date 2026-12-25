@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  buildSingleSessionCandle,
   computeEodDateRange,
   computeSma,
   formatIntradayChartTime,
@@ -151,4 +152,138 @@ test("mapDailyPriceBars prefers adj_close for pre-split bars, clamps high/low, a
   const sma10 = computeSma(candles, 10);
   assert.equal(sma10.length, 1);
   assert.equal(sma10[0].value, 100);
+});
+
+test("buildSingleSessionCandle rolls up multiple intraday minute bars into 1 OHLCV candle", () => {
+  const result = buildSingleSessionCandle(
+    [
+      // Out-of-order timestamps to verify chronological sorting
+      { minute_ts: "2026-12-25T09:17:00+07:00", open: 50300, high: 50600, low: 50200, close: 50500, volume: 300 },
+      { minute_ts: "2026-12-25T09:15:00+07:00", open: 50000, high: 50200, low: 49800, close: 50100, volume: 100 },
+      { minute_ts: "2026-12-25T09:16:00+07:00", open: 50100, high: 50400, low: 49900, close: 50300, volume: 200 },
+    ],
+    { up: "UP", down: "DOWN" },
+  );
+
+  assert.equal(result.candles.length, 1);
+  assert.equal(result.volumes.length, 1);
+  assert.deepEqual(result.candles[0], {
+    time: "2026-12-25",
+    open: 50000,
+    high: 50600,
+    low: 49800,
+    close: 50500,
+    volume: 600,
+  });
+  assert.deepEqual(result.volumes[0], {
+    time: "2026-12-25",
+    value: 600,
+    color: "UP",
+  });
+});
+
+test("buildSingleSessionCandle merges live session quote conservatively with minute bars", () => {
+  // Minute bars started mid-day (narrower range & smaller volume than full session)
+  const bars = [
+    { minute_ts: "2026-12-25T13:05:00+07:00", open: 50100, high: 50400, low: 50000, close: 50200, volume: 1500 },
+    { minute_ts: "2026-12-25T13:06:00+07:00", open: 50200, high: 50900, low: 50100, close: 50300, volume: 2500 },
+  ];
+
+  // Live quote has true morning open/low and larger total session volume, while bars saw a higher spike
+  const merged = buildSingleSessionCandle(
+    bars,
+    { up: "UP", down: "DOWN" },
+    {
+      liveQuote: {
+        open: 49900,
+        high: 50700,
+        low: 49500,
+        close: 49800,
+        total_volume: 120000,
+        ref_price: 50000,
+        updated_at: "2026-12-25T13:07:15+07:00",
+      },
+    },
+  );
+
+  assert.equal(merged.candles.length, 1);
+  assert.deepEqual(merged.candles[0], {
+    time: "2026-12-25",
+    open: 49900,
+    high: 50900,
+    low: 49500,
+    close: 49800,
+    volume: 120000,
+  });
+  assert.equal(merged.volumes[0].color, "DOWN");
+
+  // When liveQuote.open is missing/zero, falls back to first minute bar's open, then ref_price, then close
+  const fallbackFromBar = buildSingleSessionCandle(
+    bars,
+    { up: "UP", down: "DOWN" },
+    {
+      liveQuote: {
+        open: 0,
+        high: 50700,
+        low: 49500,
+        match_price: 50600,
+        total_volume: 50000,
+        ref_price: 49000,
+        updated_at: "2026-12-25T13:08:00+07:00",
+      },
+    },
+  );
+  assert.equal(fallbackFromBar.candles[0].open, 50100);
+  assert.equal(fallbackFromBar.candles[0].close, 50600);
+
+  // Live quote only (no minute bars yet): open falls back to ref_price
+  const quoteOnly = buildSingleSessionCandle(
+    [],
+    { up: "UP", down: "DOWN" },
+    {
+      liveQuote: {
+        high: 51000,
+        low: 49700,
+        close: 50500,
+        total_volume: 42000,
+        ref_price: 50000,
+        updated_at: "2026-12-25T09:15:30+07:00",
+      },
+    },
+  );
+  assert.deepEqual(quoteOnly.candles[0], {
+    time: "2026-12-25",
+    open: 50000,
+    high: 51000,
+    low: 49700,
+    close: 50500,
+    volume: 42000,
+  });
+  assert.equal(quoteOnly.volumes[0].color, "UP");
+});
+
+test("buildSingleSessionCandle handles empty bars and invalid prices gracefully", () => {
+  assert.deepEqual(buildSingleSessionCandle([], { up: "UP", down: "DOWN" }), {
+    candles: [],
+    volumes: [],
+  });
+
+  const invalidOnly = buildSingleSessionCandle(
+    [
+      { minute_ts: "2026-12-25T09:15:00+07:00", open: 0, high: 50000, low: 49000, close: 50000, volume: 100 },
+      { minute_ts: "not-a-date", open: 50000, high: 50000, low: 50000, close: 50000, volume: 100 },
+      { minute_ts: "2026-12-25T09:16:00+07:00", open: Number.NaN, high: 50000, low: 49000, close: 50000, volume: 100 },
+    ],
+    { up: "UP", down: "DOWN" },
+    {
+      liveQuote: {
+        open: 0,
+        high: -10,
+        low: 0,
+        close: 0,
+        total_volume: 0,
+      },
+    },
+  );
+  assert.deepEqual(invalidOnly, { candles: [], volumes: [] });
 });

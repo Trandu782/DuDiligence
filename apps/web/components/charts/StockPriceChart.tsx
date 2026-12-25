@@ -21,19 +21,21 @@ import { useAppStore } from "@/lib/app-store-context";
 import {
   fetchIntradayBars,
   formatCompactShares,
+  formatIctTime,
   formatVndPrice,
 } from "@/lib/intraday";
 import {
+  buildSingleSessionCandle,
   computeEodDateRange,
   computeSma,
   EOD_TIMEFRAMES,
-  formatIntradayChartTime,
   MA_PERIODS,
   mapDailyPriceBars,
-  mapIntradayMinuteBars,
   resolveVisibleEodRange,
   type ChartCandlePoint,
   type ChartVolumePoint,
+  type IntradayMinuteBarInput,
+  type LiveSessionQuoteInput,
   type MaPeriod,
   type PriceChartTimeframe,
 } from "@/lib/price-chart";
@@ -43,6 +45,7 @@ export interface StockPriceChartProps {
   defaultTimeframe?: PriceChartTimeframe;
   allowIntraday?: boolean;
   refPrice?: number;
+  liveQuote?: LiveSessionQuoteInput | null;
   height?: number;
   refreshKey?: string | null;
 }
@@ -77,6 +80,9 @@ const MA_COLORS: Record<MaPeriod, string> = {
 };
 
 const REF_LINE_COLOR = "#e0a243";
+const DEFAULT_BAR_SPACING = 6;
+const SINGLE_CANDLE_BAR_SPACING = 36;
+const SINGLE_CANDLE_LOGICAL_RANGE = { from: -6, to: 6 } as const;
 
 function rgbTripletToRgba(raw: string, alpha: number, fallback: string): string {
   const parts = raw.trim().split(/\s+/);
@@ -125,9 +131,16 @@ function readChartTheme(): ChartThemeColors {
   };
 }
 
-function formatLegendTime(time: string | number, isIntraday: boolean): string {
-  if (isIntraday && typeof time === "number") {
-    return formatIntradayChartTime(time);
+function formatLegendTime(
+  time: string | number,
+  isIntraday: boolean,
+  liveTimestamp: string | null,
+): string {
+  if (isIntraday) {
+    const formattedTime = liveTimestamp ? formatIctTime(liveTimestamp) : null;
+    if (formattedTime && formattedTime !== "\u2014") {
+      return `${String(time)} · ${formattedTime}`;
+    }
   }
   return String(time);
 }
@@ -150,6 +163,7 @@ export function StockPriceChart({
   defaultTimeframe = "3m",
   allowIntraday = false,
   refPrice,
+  liveQuote = null,
   height = 400,
   refreshKey = null,
 }: StockPriceChartProps) {
@@ -164,8 +178,10 @@ export function StockPriceChart({
     50: true,
   });
 
-  const [candles, setCandles] = useState<ChartCandlePoint[]>([]);
-  const [volumes, setVolumes] = useState<ChartVolumePoint[]>([]);
+  const [eodCandles, setEodCandles] = useState<ChartCandlePoint<string>[]>([]);
+  const [eodVolumes, setEodVolumes] = useState<ChartVolumePoint<string>[]>([]);
+  const [intradayBars, setIntradayBars] = useState<IntradayMinuteBarInput[]>([]);
+  const [intradayAsOf, setIntradayAsOf] = useState<string | null>(null);
   const [visibleStart, setVisibleStart] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -181,6 +197,8 @@ export function StockPriceChart({
     50: null,
   });
   const refPriceLineRef = useRef<IPriceLine | null>(null);
+  const lastIntradayKeyRef = useRef<string | null>(null);
+  const prevIntradaySymbolRef = useRef<string>("");
 
   const candleMapRef = useRef<Map<string | number, ChartCandlePoint>>(new Map());
   const maMapsRef = useRef<Record<MaPeriod, Map<string | number, number>>>({
@@ -189,13 +207,32 @@ export function StockPriceChart({
     50: new Map(),
   });
   const latestLegendRef = useRef<LegendSnapshot | null>(null);
-  const isIntradayRef = useRef<boolean>(timeframe === "1d");
-  isIntradayRef.current = timeframe === "1d";
 
   // Keep effective timeframe valid if allowIntraday changes
   const effectiveTimeframe: PriceChartTimeframe =
     timeframe === "1d" && !allowIntraday ? "3m" : timeframe;
   const isIntraday = effectiveTimeframe === "1d";
+
+  const liveTimestamp = liveQuote?.updated_at ?? intradayAsOf ?? refreshKey ?? null;
+  const isIntradayRef = useRef<boolean>(isIntraday);
+  isIntradayRef.current = isIntraday;
+  const liveTimestampRef = useRef<string | null>(liveTimestamp);
+  liveTimestampRef.current = liveTimestamp;
+
+  const { candles, volumes } = useMemo<{
+    candles: ChartCandlePoint[];
+    volumes: ChartVolumePoint[];
+  }>(() => {
+    if (isIntraday) {
+      const theme = readChartTheme();
+      const volColors = { up: theme.upVolume, down: theme.downVolume };
+      return buildSingleSessionCandle(intradayBars, volColors, {
+        liveQuote,
+        sessionDate: liveTimestamp,
+      });
+    }
+    return { candles: eodCandles, volumes: eodVolumes };
+  }, [isIntraday, intradayBars, liveQuote, liveTimestamp, eodCandles, eodVolumes]);
 
   const timeframes = useMemo<PriceChartTimeframe[]>(
     () => (allowIntraday ? ["1d", ...EOD_TIMEFRAMES] : [...EOD_TIMEFRAMES]),
@@ -206,8 +243,10 @@ export function StockPriceChart({
   useEffect(() => {
     const cleanSymbol = symbol.trim().toUpperCase();
     if (!cleanSymbol) {
-      setCandles([]);
-      setVolumes([]);
+      setEodCandles([]);
+      setEodVolumes([]);
+      setIntradayBars([]);
+      setIntradayAsOf(null);
       setVisibleStart(null);
       setError(null);
       setLoading(false);
@@ -218,27 +257,29 @@ export function StockPriceChart({
     setLoading(true);
     setError(null);
 
-    const theme = readChartTheme();
-    const volColors = { up: theme.upVolume, down: theme.downVolume };
-
     if (effectiveTimeframe === "1d") {
+      if (prevIntradaySymbolRef.current !== cleanSymbol) {
+        prevIntradaySymbolRef.current = cleanSymbol;
+        setIntradayBars([]);
+        setIntradayAsOf(null);
+      }
       fetchIntradayBars(cleanSymbol, controller.signal)
         .then((res) => {
-          const mapped = mapIntradayMinuteBars(res.bars, volColors);
-          setCandles(mapped.candles);
-          setVolumes(mapped.volumes);
+          setIntradayBars(res.bars ?? []);
+          setIntradayAsOf(res.as_of ?? null);
           setVisibleStart(null);
         })
         .catch((err: unknown) => {
           if (controller.signal.aborted) return;
           setError(err instanceof Error ? err.message : "Failed to load intraday bars");
-          setCandles([]);
-          setVolumes([]);
+          setIntradayBars([]);
         })
         .finally(() => {
           if (!controller.signal.aborted) setLoading(false);
         });
     } else {
+      const theme = readChartTheme();
+      const volColors = { up: theme.upVolume, down: theme.downVolume };
       const range = computeEodDateRange(effectiveTimeframe);
       fetchPrices(
         cleanSymbol,
@@ -247,15 +288,15 @@ export function StockPriceChart({
       )
         .then((res) => {
           const mapped = mapDailyPriceBars(res.rows ?? [], volColors);
-          setCandles(mapped.candles);
-          setVolumes(mapped.volumes);
+          setEodCandles(mapped.candles);
+          setEodVolumes(mapped.volumes);
           setVisibleStart(range.visibleStart);
         })
         .catch((err: unknown) => {
           if (controller.signal.aborted) return;
           setError(err instanceof Error ? err.message : "Failed to load price history");
-          setCandles([]);
-          setVolumes([]);
+          setEodCandles([]);
+          setEodVolumes([]);
         })
         .finally(() => {
           if (!controller.signal.aborted) setLoading(false);
@@ -369,7 +410,11 @@ export function StockPriceChart({
         return;
       }
       setLegend({
-        timeLabel: formatLegendTime(bar.time, isIntradayRef.current),
+        timeLabel: formatLegendTime(
+          bar.time,
+          isIntradayRef.current,
+          liveTimestampRef.current,
+        ),
         open: bar.open,
         high: bar.high,
         low: bar.low,
@@ -439,6 +484,7 @@ export function StockPriceChart({
       volumeSeriesRef.current = null;
       maSeriesRef.current = { 10: null, 20: null, 50: null };
       refPriceLineRef.current = null;
+      lastIntradayKeyRef.current = null;
     };
   }, [height]);
 
@@ -449,51 +495,7 @@ export function StockPriceChart({
     const volumeSeries = volumeSeriesRef.current;
     if (!chart || !candleSeries || !volumeSeries) return;
 
-    if (isIntraday) {
-      chart.applyOptions({
-        localization: {
-          timeFormatter: (time: Time) =>
-            typeof time === "number" ? formatIntradayChartTime(time) : String(time),
-        },
-        timeScale: {
-          timeVisible: true,
-          secondsVisible: false,
-          tickMarkFormatter: (time: Time) =>
-            typeof time === "number" ? formatIntradayChartTime(time) : String(time),
-        },
-      });
-    } else {
-      chart.applyOptions({
-        localization: { timeFormatter: undefined },
-        timeScale: {
-          timeVisible: false,
-          secondsVisible: false,
-          tickMarkFormatter: undefined,
-        },
-      });
-    }
-
     const theme = readChartTheme();
-    candleSeries.setData(
-      candles.map((c) => ({
-        time: toChartTime(c.time),
-        open: c.open,
-        high: c.high,
-        low: c.low,
-        close: c.close,
-      })),
-    );
-    volumeSeries.setData(
-      volumes.map((v, idx) => {
-        const bar = candles[idx];
-        return {
-          time: toChartTime(v.time),
-          value: v.value,
-          color: bar && bar.close >= bar.open ? theme.upVolume : theme.downVolume,
-        };
-      }),
-    );
-
     const nextCandleMap = new Map<string | number, ChartCandlePoint>();
     for (const c of candles) {
       nextCandleMap.set(c.time, c);
@@ -506,27 +508,131 @@ export function StockPriceChart({
       50: new Map(),
     };
 
-    for (const period of MA_PERIODS) {
-      const maSeries = maSeriesRef.current[period];
-      const hasEnough = candles.length >= period;
-      const shouldShow = hasEnough && maVisible[period] && (!isIntraday || candles.length >= period);
-      const smaData = shouldShow ? computeSma(candles, period) : [];
-      for (const pt of smaData) {
-        nextMaMaps[period].set(pt.time, pt.value);
+    if (isIntraday) {
+      for (const period of MA_PERIODS) {
+        const maSeries = maSeriesRef.current[period];
+        if (maSeries) {
+          maSeries.setData([]);
+          maSeries.applyOptions({ visible: false });
+        }
       }
-      if (maSeries) {
-        maSeries.setData(
-          smaData.map((pt) => ({ time: toChartTime(pt.time), value: pt.value })),
-        );
-        maSeries.applyOptions({ visible: shouldShow });
+      maMapsRef.current = nextMaMaps;
+
+      if (candles.length === 1 && volumes.length === 1) {
+        const single = candles[0];
+        const singleVol = volumes[0];
+        const nextKey = `${symbol.trim().toUpperCase()}:${String(single.time)}`;
+        const candlePoint = {
+          time: toChartTime(single.time),
+          open: single.open,
+          high: single.high,
+          low: single.low,
+          close: single.close,
+        };
+        const volumePoint = {
+          time: toChartTime(singleVol.time),
+          value: singleVol.value,
+          color: single.close >= single.open ? theme.upVolume : theme.downVolume,
+        };
+
+        if (lastIntradayKeyRef.current === nextKey) {
+          candleSeries.update(candlePoint);
+          volumeSeries.update(volumePoint);
+        } else {
+          chart.applyOptions({
+            localization: { timeFormatter: undefined },
+            timeScale: {
+              timeVisible: false,
+              secondsVisible: false,
+              tickMarkFormatter: undefined,
+              barSpacing: SINGLE_CANDLE_BAR_SPACING,
+            },
+          });
+          candleSeries.setData([candlePoint]);
+          volumeSeries.setData([volumePoint]);
+          chart.timeScale().setVisibleLogicalRange(SINGLE_CANDLE_LOGICAL_RANGE);
+          lastIntradayKeyRef.current = nextKey;
+        }
+      } else {
+        lastIntradayKeyRef.current = null;
+        candleSeries.setData([]);
+        volumeSeries.setData([]);
+      }
+    } else {
+      lastIntradayKeyRef.current = null;
+      chart.applyOptions({
+        localization: { timeFormatter: undefined },
+        timeScale: {
+          timeVisible: false,
+          secondsVisible: false,
+          tickMarkFormatter: undefined,
+          barSpacing: DEFAULT_BAR_SPACING,
+        },
+      });
+
+      candleSeries.setData(
+        candles.map((c) => ({
+          time: toChartTime(c.time),
+          open: c.open,
+          high: c.high,
+          low: c.low,
+          close: c.close,
+        })),
+      );
+      volumeSeries.setData(
+        volumes.map((v, idx) => {
+          const bar = candles[idx];
+          return {
+            time: toChartTime(v.time),
+            value: v.value,
+            color: bar && bar.close >= bar.open ? theme.upVolume : theme.downVolume,
+          };
+        }),
+      );
+
+      for (const period of MA_PERIODS) {
+        const maSeries = maSeriesRef.current[period];
+        const hasEnough = candles.length >= period;
+        const shouldShow = hasEnough && maVisible[period];
+        const smaData = shouldShow ? computeSma(candles, period) : [];
+        for (const pt of smaData) {
+          nextMaMaps[period].set(pt.time, pt.value);
+        }
+        if (maSeries) {
+          maSeries.setData(
+            smaData.map((pt) => ({ time: toChartTime(pt.time), value: pt.value })),
+          );
+          maSeries.applyOptions({ visible: shouldShow });
+        }
+      }
+      maMapsRef.current = nextMaMaps;
+
+      if (candles.length > 0) {
+        if (visibleStart) {
+          const stringCandles = candles.filter(
+            (c): c is ChartCandlePoint<string> => typeof c.time === "string",
+          );
+          const visibleRange = resolveVisibleEodRange(stringCandles, visibleStart);
+          if (visibleRange) {
+            const ts = chart.timeScale();
+            ts.setVisibleRange({
+              from: visibleRange.from as Time,
+              to: visibleRange.to as Time,
+            });
+            ts.scrollToPosition(0, false);
+          } else {
+            chart.timeScale().fitContent();
+          }
+        } else {
+          chart.timeScale().fitContent();
+        }
       }
     }
-    maMapsRef.current = nextMaMaps;
 
     if (candles.length > 0) {
       const last = candles[candles.length - 1];
       const snapshot: LegendSnapshot = {
-        timeLabel: formatLegendTime(last.time, isIntraday),
+        timeLabel: formatLegendTime(last.time, isIntraday, liveTimestamp),
         open: last.open,
         high: last.high,
         low: last.low,
@@ -544,28 +650,7 @@ export function StockPriceChart({
       latestLegendRef.current = null;
       setLegend(null);
     }
-
-    if (candles.length > 0) {
-      if (!isIntraday && visibleStart) {
-        const stringCandles = candles.filter(
-          (c): c is ChartCandlePoint<string> => typeof c.time === "string",
-        );
-        const visibleRange = resolveVisibleEodRange(stringCandles, visibleStart);
-        if (visibleRange) {
-          const ts = chart.timeScale();
-          ts.setVisibleRange({
-            from: visibleRange.from as Time,
-            to: visibleRange.to as Time,
-          });
-          ts.scrollToPosition(0, false);
-        } else {
-          chart.timeScale().fitContent();
-        }
-      } else {
-        chart.timeScale().fitContent();
-      }
-    }
-  }, [candles, volumes, isIntraday, maVisible, visibleStart]);
+  }, [candles, volumes, isIntraday, maVisible, visibleStart, symbol, liveTimestamp]);
 
   // Manage optional dashed reference price line for intraday 1d
   useEffect(() => {
@@ -675,7 +760,7 @@ export function StockPriceChart({
           aria-label={`${symbol.toUpperCase()} ${effectiveTimeframe.toUpperCase()} candlestick price and volume chart`}
         />
 
-        {error && (
+        {error && (!isIntraday || candles.length === 0) && (
           <div className="absolute inset-0 flex items-center justify-center bg-surface/90 px-4 text-center text-xs text-negative">
             {error}
           </div>
@@ -683,14 +768,14 @@ export function StockPriceChart({
 
         {!error && loading && candles.length === 0 && (
           <div className="absolute inset-0 flex items-center justify-center bg-surface/75 text-xs text-fg-muted">
-            Loading {effectiveTimeframe === "1d" ? "1-minute bars" : "price history"}...
+            Loading {effectiveTimeframe === "1d" ? "live session candle" : "price history"}...
           </div>
         )}
 
         {!error && !loading && candles.length === 0 && (
           <div className="absolute inset-0 flex items-center justify-center bg-surface/85 px-4 text-center text-xs text-fg-muted">
             {effectiveTimeframe === "1d"
-              ? "No 1-minute bars recorded yet for the current session."
+              ? "No live session data available yet."
               : `No price history available for ${symbol.toUpperCase()}.`}
           </div>
         )}
@@ -724,8 +809,9 @@ export function StockPriceChart({
         </div>
 
         <span className="font-mono text-[10px] tabular-nums text-fg-muted">
-          {candles.length} {candles.length === 1 ? "bar" : "bars"}
-          {isIntraday ? " · ICT" : " · VND"}
+          {isIntraday
+            ? "Live 1D · ICT"
+            : `${candles.length} ${candles.length === 1 ? "bar" : "bars"} · VND`}
         </span>
       </div>
     </div>
