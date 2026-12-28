@@ -68,8 +68,11 @@ def test_seed_snapshot_is_unique_and_covers_vn30() -> None:
     all_symbols = seed_symbols()
     codes = [info.code for info in all_symbols]
     assert len(codes) == len(set(codes))
-    assert {info.exchange for info in all_symbols} == {"HOSE", "HNX", "UPCOM"}
+    assert {info.exchange for info in all_symbols} == {"HOSE", "UPCOM"}
     assert all(info.source == SEED_SOURCE for info in all_symbols)
+    hose_codes = {info.code for info in seed_symbols("HOSE")}
+    assert {"PVS", "SHS", "IDC"} <= hose_codes
+    assert seed_symbols("HNX") == []
     assert seed_symbols("upcom") == seed_symbols("UPCOM")
     assert 0 < len(seed_symbols("UPCOM")) < len(all_symbols)
 

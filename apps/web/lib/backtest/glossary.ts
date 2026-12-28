@@ -60,7 +60,7 @@ export const METHOD_DETAILS: Record<BacktestMethodId, MethodDetailContent> = {
     usage:
       "Keep the default 70% / 30% split for a quick first sanity check on a 2–5 year window. Compare In-Sample Sharpe vs OOS Sharpe in the results table: a large drop means the optimizer chased past winners that did not repeat. Note: Because it only tests one final stretch of time, results still depend on whether those last few months were a bull run or a downturn.",
     example:
-      "Think of studying with a practice exam vs. a real final exam. Suppose you have 3 years of Vietnamese stock data (e.g., HOSE, HNX, or UPCoM). The optimizer studies only 2023–mid 2024 (first 70%) to pick stock weights (e.g., 25% FPT, 20% VCB...), then locks those weights and grades how that exact portfolio performed during mid 2024–2025 (last 30%) without peeking ahead.",
+      "Think of studying with a practice exam vs. a real final exam. Suppose you have 3 years of Vietnamese stock data (e.g., HOSE or UPCoM). The optimizer studies only 2023–mid 2024 (first 70%) to pick stock weights (e.g., 25% FPT, 20% VCB...), then locks those weights and grades how that exact portfolio performed during mid 2024–2025 (last 30%) without peeking ahead.",
   },
   walk_forward: {
     title: "Rolling Rebalance (Walk-Forward)",

@@ -542,7 +542,7 @@
         "properties": {
           "beta_universe": {
             "default": "all",
-            "description": "Universe scope for backtesting (all HOSE/HNX/UPCoM symbols).",
+            "description": "Universe scope for backtesting (all HOSE/UPCoM symbols).",
             "title": "Beta Universe",
             "type": "string"
           },
@@ -8605,7 +8605,7 @@
   "paths": {
     "/api/v1/backtest": {
       "post": {
-        "description": "Out-of-sample backtesting across HOSE, HNX, and UPCoM stocks (up to max_stocks).",
+        "description": "Out-of-sample backtesting across HOSE and UPCoM stocks (up to max_stocks).",
         "operationId": "run_backtest_endpoint_api_v1_backtest_post",
         "requestBody": {
           "content": {
@@ -8655,7 +8655,7 @@
     },
     "/api/v1/backtest/options": {
       "get": {
-        "description": "Out-of-sample backtesting across HOSE, HNX, and UPCoM stocks (up to max_stocks).",
+        "description": "Out-of-sample backtesting across HOSE and UPCoM stocks (up to max_stocks).",
         "operationId": "get_backtest_options_api_v1_backtest_options_get",
         "responses": {
           "200": {
@@ -9130,7 +9130,7 @@
             }
           },
           {
-            "description": "Filter by exchange (HOSE, HNX, UPCoM)",
+            "description": "Filter by exchange (HOSE or UPCoM)",
             "in": "query",
             "name": "exchange",
             "required": false,
@@ -9143,7 +9143,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Filter by exchange (HOSE, HNX, UPCoM)",
+              "description": "Filter by exchange (HOSE or UPCoM)",
               "title": "Exchange"
             }
           },
@@ -9932,7 +9932,7 @@
         "operationId": "list_symbols_api_v1_symbols_get",
         "parameters": [
           {
-            "description": "HOSE, HNX or UPCoM",
+            "description": "HOSE or UPCoM",
             "in": "query",
             "name": "exchange",
             "required": false,
@@ -9945,7 +9945,7 @@
                   "type": "null"
                 }
               ],
-              "description": "HOSE, HNX or UPCoM",
+              "description": "HOSE or UPCoM",
               "title": "Exchange"
             }
           }

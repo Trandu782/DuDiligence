@@ -41,6 +41,7 @@ EXPECTED_TABLES = {
 
 #: (revision_to_downgrade_to, tables_that_migration created and must now be gone).
 _REV_DOWN: tuple[tuple[str | None, set[str]], ...] = (
+    ("0009_drop_legacy_v1_tables", set()),  # 0010 data-only HNX -> HOSE backfill
     ("0008_drop_v1_corporate_actions", set()),  # 0009 drops 4 V1 tables (downgrade recreates)
     ("0007_v2_financial_statements", set()),  # 0008 drops corporate_actions (downgrade recreates)
     ("0006_v2_query_indexes", {"v2_financial_statements"}),
@@ -225,11 +226,11 @@ def test_0009_drop_legacy_v1_tables_upgrade_and_downgrade(
     command.upgrade(alembic_config, "0008_drop_v1_corporate_actions")
     assert legacy <= _table_names(url)
 
-    command.upgrade(alembic_config, "head")
-    tables_at_head = _table_names(url)
-    assert tables_at_head == EXPECTED_TABLES
-    assert not (tables_at_head & legacy)
-    assert "indices_daily" in tables_at_head
+    command.upgrade(alembic_config, "0009_drop_legacy_v1_tables")
+    tables_at_0009 = _table_names(url)
+    assert tables_at_0009 == EXPECTED_TABLES
+    assert not (tables_at_0009 & legacy)
+    assert "indices_daily" in tables_at_0009
 
     command.downgrade(alembic_config, "-1")
     tables_after_down = _table_names(url)
@@ -238,6 +239,55 @@ def test_0009_drop_legacy_v1_tables_upgrade_and_downgrade(
 
     command.upgrade(alembic_config, "head")
     assert _table_names(url) == EXPECTED_TABLES
+
+
+def test_0010_migrate_hnx_to_hose_backfills_and_is_idempotent(
+    alembic_config: Config, tmp_path: Path
+) -> None:
+    """Migration 0010 backfills HNX rows in v2_ticker_master to HOSE idempotently."""
+    from sqlalchemy import text
+
+    url = f"sqlite:///{(tmp_path / 'migrate.db').as_posix()}"
+    command.upgrade(alembic_config, "0009_drop_legacy_v1_tables")
+    engine = create_engine(url)
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO v2_ticker_master "
+                    "(ticker, exchange, name, security_type, source, data_as_of) VALUES "
+                    "('PVS', 'HNX', 'PVS', 's', 'test', '2026-12-23'), "
+                    "('SHS', 'hnx', 'SHS', 's', 'test', '2026-12-23'), "
+                    "('VCB', 'HOSE', 'VCB', 's', 'test', '2026-12-23'), "
+                    "('ACV', 'UPCOM', 'ACV', 's', 'test', '2026-12-23')"
+                )
+            )
+    finally:
+        engine.dispose()
+
+    command.upgrade(alembic_config, "head")
+    engine = create_engine(url)
+    try:
+        with engine.connect() as conn:
+            rows = dict(
+                conn.execute(text("SELECT ticker, exchange FROM v2_ticker_master")).fetchall()
+            )
+    finally:
+        engine.dispose()
+    assert rows == {"PVS": "HOSE", "SHS": "HOSE", "VCB": "HOSE", "ACV": "UPCOM"}
+
+    # Downgrade and re-upgrade remain clean and idempotent.
+    command.downgrade(alembic_config, "0009_drop_legacy_v1_tables")
+    command.upgrade(alembic_config, "head")
+    engine = create_engine(url)
+    try:
+        with engine.connect() as conn:
+            rows_after = dict(
+                conn.execute(text("SELECT ticker, exchange FROM v2_ticker_master")).fetchall()
+            )
+    finally:
+        engine.dispose()
+    assert rows_after == {"PVS": "HOSE", "SHS": "HOSE", "VCB": "HOSE", "ACV": "UPCOM"}
 
 
 def test_v2_progress_state_column_supports_pre_screen_rejected(

@@ -568,3 +568,26 @@ def test_parse_vps_index_payload_reconciles_sign() -> None:
     zero_ot_indices = parse_vps_index_payload(zero_ot_payload)
     assert zero_ot_indices[0].change == -14.0
     assert zero_ot_indices[0].change_pct == -0.86
+
+
+def test_ssi_board_provider_maps_legacy_hnx_to_hose_and_never_polls_hnx() -> None:
+    requested_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested_urls.append(str(request.url))
+        return httpx.Response(200, json=SSI_FIXTURE)
+
+    settings = IntradaySettings(retry_attempts=0, retry_backoff_seconds=0.0)
+
+    async def _run() -> list[Any]:
+        transport = httpx.MockTransport(handler)
+        async with httpx.AsyncClient(transport=transport) as client:
+            provider = SsiBoardProvider(settings, client=client)
+            return await provider.fetch_batch(
+                ["VCB"], exchanges=frozenset({"HNX", "UPCOM"})
+            )
+
+    asyncio.run(_run())
+    assert any(url.endswith("/hose") for url in requested_urls)
+    assert any(url.endswith("/upcom") for url in requested_urls)
+    assert not any(url.endswith("/hnx") for url in requested_urls)

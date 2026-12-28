@@ -289,6 +289,19 @@ export function sanitizeVisibleIndices(raw: unknown): string[] {
   return ordered.length > 0 ? ordered : [...DEFAULT_VISIBLE_INDICES];
 }
 
+/**
+ * Guard the Live Board exchange filter so a stale value (e.g. legacy `"HNX"`)
+ * absent from the active `exchanges` list resets cleanly to `"ALL"`.
+ */
+export function sanitizeBoardExchangeFilter(
+  exchange: string,
+  activeExchanges: readonly string[],
+): string {
+  const normalized = exchange.trim().toUpperCase();
+  if (!normalized || normalized === "ALL") return "ALL";
+  return activeExchanges.includes(normalized) ? normalized : "ALL";
+}
+
 export function formatIndexPoints(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return "\u2014";
   return INDEX_FMT.format(value);

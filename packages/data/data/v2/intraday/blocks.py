@@ -20,13 +20,13 @@ from data.v2.intraday.schemas import (
 )
 
 UNCLASSIFIED_SECTOR = "Unclassified"
-CANONICAL_EXCHANGES = ("HOSE", "HNX", "UPCOM")
+CANONICAL_EXCHANGES = ("HOSE", "UPCOM")
 
 
 def normalize_exchange_key(exchange: str | None) -> str:
-    """Normalize exchange names to canonical uppercase keys (``HSX`` -> ``HOSE``)."""
+    """Normalize exchange names to canonical uppercase keys (``HSX``/``HNX`` -> ``HOSE``)."""
     key = (exchange or "").strip().upper()
-    if key == "HSX":
+    if key in {"HSX", "HNX"}:
         return "HOSE"
     if key == "UPCOM":
         return "UPCOM"

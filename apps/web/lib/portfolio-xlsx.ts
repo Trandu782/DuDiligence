@@ -166,7 +166,7 @@ export async function buildTradeTemplateWorkbookBytes(): Promise<Uint8Array> {
     {
       field: "symbol",
       requirement: "Required",
-      details: "HOSE / HNX / UPCOM ticker code (e.g. VNM, FPT, ACB).",
+      details: "HOSE / UPCoM ticker code (e.g. VNM, FPT, ACB).",
     },
     {
       field: "side",

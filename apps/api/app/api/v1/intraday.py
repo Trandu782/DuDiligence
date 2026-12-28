@@ -242,7 +242,7 @@ async def get_intraday_board(
     symbols: Annotated[str | None, Query(description="Comma-separated ticker symbols")] = None,
     sector: Annotated[str | None, Query(description="Filter by exact sector name")] = None,
     exchange: Annotated[
-        str | None, Query(description="Filter by exchange (HOSE, HNX, UPCoM)")
+        str | None, Query(description="Filter by exchange (HOSE or UPCoM)")
     ] = None,
     search: Annotated[
         str | None,

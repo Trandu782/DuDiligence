@@ -252,16 +252,14 @@ def test_intraday_endpoints_filtering_sorting_bars_and_refresh_cooldown(
         assert board["blocks"]["breadth"]["decliners"] == 1
         assert board["blocks"]["liquidity"]["total_volume"] == 3_500_000
         by_exchange = board["blocks"]["by_exchange"]
-        assert set(by_exchange.keys()) == {"HOSE", "HNX", "UPCOM"}
-        assert by_exchange["HOSE"]["breadth"]["total_tickers"] == 2
-        assert by_exchange["HOSE"]["breadth"]["advancers"] == 1
+        assert set(by_exchange.keys()) == {"HOSE", "UPCOM"}
+        # Legacy HNX metadata on PVS normalizes and rolls into HOSE
+        assert by_exchange["HOSE"]["breadth"]["total_tickers"] == 3
+        assert by_exchange["HOSE"]["breadth"]["advancers"] == 2
         assert by_exchange["HOSE"]["breadth"]["decliners"] == 1
-        assert by_exchange["HOSE"]["liquidity"]["total_volume"] == 3_000_000
-        assert by_exchange["HOSE"]["liquidity"]["total_value"] == 227_000_000_000.0
+        assert by_exchange["HOSE"]["liquidity"]["total_volume"] == 3_500_000
+        assert by_exchange["HOSE"]["liquidity"]["total_value"] == 247_600_000_000.0
         assert by_exchange["HOSE"]["foreign_flow"]["net_volume"] == 100_000
-        assert by_exchange["HNX"]["breadth"]["total_tickers"] == 1
-        assert by_exchange["HNX"]["breadth"]["advancers"] == 1
-        assert by_exchange["HNX"]["liquidity"]["total_volume"] == 500_000
         assert by_exchange["UPCOM"]["breadth"]["total_tickers"] == 0
         assert [idx["code"] for idx in board["indices"]] == [
             "VNINDEX",
@@ -273,12 +271,12 @@ def test_intraday_endpoints_filtering_sorting_bars_and_refresh_cooldown(
         assert fake_provider.call_count == 1
         assert fake_provider.index_call_count == 1
 
-        # 2. Board filtering & sorting
+        # 2. Board filtering & sorting (PVS normalized from HNX -> HOSE)
         filtered = client.get(
             "/api/v1/intraday/board",
             params={"exchange": "HOSE", "sort_by": "change_pct", "sort_dir": "desc"},
         ).json()
-        assert [item["symbol"] for item in filtered["items"]] == ["VCB", "FPT"]
+        assert [item["symbol"] for item in filtered["items"]] == ["PVS", "VCB", "FPT"]
 
         by_sector = client.get("/api/v1/intraday/board", params={"sector": "Oil & Gas"}).json()
         assert [item["symbol"] for item in by_sector["items"]] == ["PVS"]

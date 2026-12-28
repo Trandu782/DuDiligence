@@ -96,7 +96,7 @@ export default function HomePage() {
           DuDiligence
         </h1>
         <p className="max-w-2xl text-sm leading-6 text-fg-secondary">
-          Quantitative portfolio optimization, risk analytics, and backtesting for Vietnamese equities across HOSE, HNX, and UPCoM.
+          Quantitative portfolio optimization, risk analytics, and backtesting for Vietnamese equities across HOSE and UPCoM.
         </p>
         <div className="flex items-center gap-2 pt-1 text-xs text-fg-muted">
           <span

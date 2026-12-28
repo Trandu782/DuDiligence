@@ -2,7 +2,8 @@
 
 Rules (``docs/V2_SPEC.md`` sections 3.1 and 5, ``docs/V2_DATA_GAPS.md``):
 
-* only the three stock boards HOSE, HNX and UPCoM are kept;
+* only the two active stock boards HOSE and UPCoM are kept (legacy ``HNX`` and
+  ``HSX`` labels normalize to ``HOSE`` under Circular 139/2025/TT-BTC);
 * ETFs, funds, covered warrants, bonds/units and any unrecognised non-stock security
   type are **excluded explicitly** (never silently coerced into a stock);
 * the SSI bulk ``sectors-data`` map supplies the **ICB level-2** sector; a universe
@@ -23,10 +24,10 @@ from datetime import date
 from data.models import SymbolInfo
 from data.v2.precompute_schemas import TickerRecord
 from data.v2.schemas import SectorMap, SymbolMaster
-from data.v2.symbols import merge_symbol_master
+from data.v2.symbols import merge_symbol_master, normalize_exchange
 
-#: Stock boards included in the V2 universe (UPCoM is stored as ``UPCOM``).
-TRADABLE_EXCHANGES: frozenset[str] = frozenset({"HOSE", "HNX", "UPCOM"})
+#: Active stock boards included in the V2 universe (UPCoM is stored as ``UPCOM``).
+TRADABLE_EXCHANGES: frozenset[str] = frozenset({"HOSE", "UPCOM"})
 
 #: Security types that are explicitly excluded (lower-case, provider spellings).
 EXCLUDED_SECURITY_TYPES: frozenset[str] = frozenset(
@@ -48,17 +49,12 @@ EXCLUDED_SECURITY_TYPES: frozenset[str] = frozenset(
 STOCK_SECURITY_TYPES: frozenset[str] = frozenset({"s", "stock", "shares", "common"})
 
 
-def normalize_exchange(value: str | None) -> str:
-    """Return ``value`` upper-cased and stripped (``None`` becomes an empty string)."""
-    return (value or "").strip().upper()
-
-
 def _normalize_type(value: str | None) -> str:
     return (value or "").strip().lower()
 
 
 def is_tradable_stock(exchange: str | None, security_type: str | None) -> bool:
-    """Return ``True`` when the security is a stock on HOSE/HNX/UPCoM."""
+    """Return ``True`` when the security is a stock on HOSE or UPCoM (HNX/HSX map to HOSE)."""
     if normalize_exchange(exchange) not in TRADABLE_EXCHANGES:
         return False
     kind = _normalize_type(security_type)
@@ -75,7 +71,7 @@ def exclusion_reason(exchange: str | None, security_type: str | None) -> str | N
         return None
     board = normalize_exchange(exchange)
     if board not in TRADABLE_EXCHANGES:
-        return f"exchange {board or 'UNKNOWN'} is not HOSE/HNX/UPCoM"
+        return f"exchange {board or 'UNKNOWN'} is not HOSE/UPCoM"
     kind = _normalize_type(security_type)
     if kind in EXCLUDED_SECURITY_TYPES:
         return f"excluded security type {kind}"

@@ -90,7 +90,7 @@ def _validate_known_symbols_and_as_of(
             status_code=422,
             detail=(
                 f"Unknown ticker symbol(s): {', '.join(missing)}. "
-                "Pick valid HOSE, HNX, or UPCoM stocks from the universe."
+                "Pick valid HOSE or UPCoM stocks from the universe."
             ),
         )
     with get_context().session_factory() as session:

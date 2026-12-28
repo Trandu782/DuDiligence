@@ -6,6 +6,12 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Circular 139/2025/TT-BTC HNX → HOSE Full-Stack Cutover Cleanup**:
+  - **Backend data & intraday engine**: Normalized legacy `HNX` and `HSX` exchange labels to `HOSE` in `packages/data/data/v2/symbols.py` (`normalize_exchange`, `merge_symbol_master`), `packages/data/data/v2/universe.py` (`TRADABLE_EXCHANGES = frozenset({"HOSE", "UPCOM"})`), and `packages/data/data/v2/intraday/` (`blocks.py` `CANONICAL_EXCHANGES = ("HOSE", "UPCOM")`, `symbol_set.py`, and `providers/ssi_board.py` defensively routing `"HNX"` to `"hose"` so `/stock/exchange/hnx` is never polled). Restricted `VALID_EXCHANGES` to `{"HOSE", "UPCOM"}` in `packages/data/data/v2/analytics/universe_service.py`, merged all 22 former HNX tickers into `SEED_SYMBOLS["HOSE"]` in `packages/data/data/seed.py`, updated exchange filter/grouping descriptions (`packages/core/core/filters/exchange.py`, `packages/data/data/v2/analytics/grouping.py`), and added idempotent Alembic migration `packages/data/alembic/versions/0010_migrate_hnx_to_hose.py` to backfill existing `v2_ticker_master` rows (`UPPER(exchange) = 'HNX'` → `'HOSE'`).
+  - **Historical invariants preserved**: Retained `EXCHANGE_RULES["HNX"]` (±10% limit), `HNX_CUTOVER_LAST_SESSION = 2026-12-23`, `load_hnx_migrated_tickers()`, `data/reference/archive/hnx_2026_12_23/`, and archived `HNXINDEX` benchmark (`discontinued_after = 2026-12-23`) so historical gap-adjustments and backtests through `2026-12-23` remain intact.
+  - **API & typed client**: Updated exchange descriptions and error messages from `HOSE, HNX, and UPCoM` to `HOSE and UPCoM` across `apps/api/app/api/v1/{data.py,intraday.py,backtest/routes.py,backtest/schemas.py,strategy_lab/routes.py}` and regenerated `apps/api/openapi.json` and `apps/web/lib/schema.d.ts`.
+  - **Frontend tabs & store**: Removed `HNX` from `IntradaySummaryCards.tsx`, added stale-exchange guard (`sanitizeBoardExchangeFilter`) in `IntradayBoardTable.tsx` and `apps/web/lib/intraday.ts`, sanitized legacy persisted `exchange: "HNX"` to `null` in `sanitizeV2Filter` (`apps/web/lib/app-store.ts`), and updated active market copy in `apps/web/app/page.tsx`, `apps/web/lib/portfolio-xlsx.ts`, `apps/web/lib/backtest/glossary.ts`, and `apps/web/lib/strategy-lab/glossary.ts`.
+
 ### v3.0.9
 
 - **Shared TradingView `lightweight-charts` Candlestick Price Chart**:

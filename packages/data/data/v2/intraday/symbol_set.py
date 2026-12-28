@@ -13,6 +13,7 @@ from types import MappingProxyType
 from sqlalchemy.orm import Session, sessionmaker
 
 from data.v2.analytics.universe_reader import load_universe_snapshot
+from data.v2.intraday.blocks import normalize_exchange_key
 
 
 @dataclass(frozen=True)
@@ -45,7 +46,7 @@ class UniverseSymbolSet:
                 continue
             deduped[sym] = SymbolMeta(
                 symbol=sym,
-                exchange=meta.exchange.strip().upper() or "HOSE",
+                exchange=normalize_exchange_key(meta.exchange) or "HOSE",
                 sector=meta.sector.strip() or None if meta.sector else None,
                 company_name=meta.company_name.strip() or None if meta.company_name else None,
                 market_cap=(

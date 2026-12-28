@@ -201,6 +201,15 @@ def test_an_unknown_index_is_rejected(tmp_path: Path) -> None:
         UniverseService(_seed(tmp_path)).filter(UniverseFilterRequest(indexes=["VN500"]))
 
 
+def test_legacy_hnx_exchange_is_rejected(tmp_path: Path) -> None:
+    service = UniverseService(_seed(tmp_path))
+    with pytest.raises(ValueError, match="unknown exchange"):
+        service.filter(UniverseFilterRequest(exchange="HNX"))
+    hose = service.filter(UniverseFilterRequest(exchange="HOSE"))
+    assert hose.available is True
+    assert all(ticker.exchange == "HOSE" for ticker in hose.kept)
+
+
 def test_flags_not_computed_is_distinguishable_from_no_flags(tmp_path: Path) -> None:
     response = UniverseService(_seed(tmp_path, with_flags=False)).filter(
         UniverseFilterRequest()

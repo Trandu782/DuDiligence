@@ -14,7 +14,7 @@ export const STRATEGY_LAB_GLOSSARY = {
   },
   lot_carry_forward: {
     term: "VN 100-Share Lot Carry-Forward",
-    tip: "HOSE, HNX, and UPCoM require orders in multiples of 100 shares. Any leftover cash too small to buy 100 shares stays in your residual cash balance and carries forward to the next deposit or rebalance.",
+    tip: "HOSE and UPCoM require orders in multiples of 100 shares. Any leftover cash too small to buy 100 shares stays in your residual cash balance and carries forward to the next deposit or rebalance.",
   },
   contribute_to_underweight: {
     term: "Contribute-to-Underweight DCA",
@@ -204,7 +204,7 @@ export const STRATEGY_LAB_SETUP_DESCRIPTIONS = {
 } as const;
 
 export const STRATEGY_LAB_LOT_MODE_DESCRIPTIONS = {
-  board_lot_100: "HOSE/HNX/UPCoM 100-share rounding; leftover cash carries forward in Residual Cash.",
+  board_lot_100: "HOSE/UPCoM 100-share rounding; leftover cash carries forward in Residual Cash.",
   fractional: "Idealized continuous shares with no rounding leftover for pure strategy comparison.",
 } as const;
 

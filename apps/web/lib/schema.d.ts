@@ -15,7 +15,7 @@ export interface paths {
         put?: never;
         /**
          * Run Backtest Endpoint
-         * @description Out-of-sample backtesting across HOSE, HNX, and UPCoM stocks (up to max_stocks).
+         * @description Out-of-sample backtesting across HOSE and UPCoM stocks (up to max_stocks).
          */
         post: operations["run_backtest_endpoint_api_v1_backtest_post"];
         delete?: never;
@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * Get Backtest Options
-         * @description Out-of-sample backtesting across HOSE, HNX, and UPCoM stocks (up to max_stocks).
+         * @description Out-of-sample backtesting across HOSE and UPCoM stocks (up to max_stocks).
          */
         get: operations["get_backtest_options_api_v1_backtest_options_get"];
         put?: never;
@@ -1206,7 +1206,7 @@ export interface components {
         BacktestOptionsResponse: {
             /**
              * Beta Universe
-             * @description Universe scope for backtesting (all HOSE/HNX/UPCoM symbols).
+             * @description Universe scope for backtesting (all HOSE/UPCoM symbols).
              * @default all
              */
             beta_universe: string;
@@ -5031,7 +5031,7 @@ export interface operations {
                 symbols?: string | null;
                 /** @description Filter by exact sector name */
                 sector?: string | null;
-                /** @description Filter by exchange (HOSE, HNX, UPCoM) */
+                /** @description Filter by exchange (HOSE or UPCoM) */
                 exchange?: string | null;
                 /** @description Case-insensitive symbol substring or word-prefix company/sector search */
                 search?: string | null;
@@ -5603,7 +5603,7 @@ export interface operations {
     list_symbols_api_v1_symbols_get: {
         parameters: {
             query?: {
-                /** @description HOSE, HNX or UPCoM */
+                /** @description HOSE or UPCoM */
                 exchange?: string | null;
             };
             header?: never;

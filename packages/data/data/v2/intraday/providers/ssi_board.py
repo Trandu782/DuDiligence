@@ -2,8 +2,11 @@
 
 Endpoints:
     ``GET https://iboard-query.ssi.com.vn/stock/exchange/hose``
-    ``GET https://iboard-query.ssi.com.vn/stock/exchange/hnx`` (when universe includes HNX)
     ``GET https://iboard-query.ssi.com.vn/stock/exchange/upcom`` (when universe includes UPCoM)
+
+HNX equities migrated to HOSE under Circular 139/2025/TT-BTC; any legacy
+``HNX`` exchange key maps defensively to ``hose`` so ``/stock/exchange/hnx``
+is never polled.
 
 Verified unit conversions (already native VND and shares):
 - Prices (``refPrice``, ``ceiling``, ``floor``, ``matchedPrice``,
@@ -35,7 +38,7 @@ from data.v2.intraday.schemas import RawIntradayIndexQuote, RawIntradayQuote
 _EXCHANGE_TO_SSI_PATH: dict[str, str] = {
     "HOSE": "hose",
     "HSX": "hose",
-    "HNX": "hnx",
+    "HNX": "hose",
     "UPCOM": "upcom",
 }
 _SSI_INDEX_IDS: tuple[str, ...] = ("VNINDEX", "VN30", "HNXUpcomIndex")

@@ -68,7 +68,7 @@ class SectorGrouping:
 @groupings.register(
     id="exchange",
     name="Exchange",
-    description="Group the universe by its board (HOSE, HNX or UPCoM).",
+    description="Group the universe by its board (HOSE or UPCoM).",
 )
 class ExchangeGrouping:
     """Group by the listed board."""

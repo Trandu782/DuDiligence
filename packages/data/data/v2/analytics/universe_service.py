@@ -30,7 +30,7 @@ from data.v2.analytics.universe_reader import (
 #: Index codes the universe facet accepts.
 VALID_INDEXES: frozenset[str] = frozenset({"VN30", "VN100"})
 #: Exchange codes the universe facet accepts (UPCoM is stored as ``UPCOM``).
-VALID_EXCHANGES: frozenset[str] = frozenset({"HOSE", "HNX", "UPCOM"})
+VALID_EXCHANGES: frozenset[str] = frozenset({"HOSE", "UPCOM"})
 
 _MARKET_CAP_NOTE = (
     "Full market cap (free-float is unavailable keyless; ADTV and ADV are the "

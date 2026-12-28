@@ -120,7 +120,7 @@ def list_database_backends(response: Response) -> DatabaseBackendsResponse:
 def list_symbols(
     response: Response,
     service: Annotated[DataService, Depends(get_data_service)],
-    exchange: Annotated[str | None, Query(description="HOSE, HNX or UPCoM")] = None,
+    exchange: Annotated[str | None, Query(description="HOSE or UPCoM")] = None,
 ) -> SymbolListResponse:
     """Return the stored symbols."""
     symbols = service.list_symbols(exchange)

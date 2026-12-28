@@ -7,6 +7,7 @@ import {
   emptyAppState,
   loadAppState,
   sanitizeStressTestPortfolio,
+  sanitizeV2Filter,
   saveAppState,
   type KeyValueStorage,
 } from "./app-store.ts";
@@ -323,5 +324,28 @@ test("a version-5 payload migrates cleanly to v6 and defaults dbBackend to defau
   saveAppState(storage, loaded);
   const reloaded = loadAppState(storage);
   assert.equal(reloaded.dbBackend, "supabase");
+});
+
+test("sanitizeV2Filter clears legacy HNX exchange to null while preserving HOSE and UPCOM", () => {
+  assert.equal(sanitizeV2Filter({ exchange: "HNX" }).exchange, null);
+  assert.equal(sanitizeV2Filter({ exchange: "hnx" }).exchange, null);
+  assert.equal(sanitizeV2Filter({ exchange: " Hnx " }).exchange, null);
+  assert.equal(sanitizeV2Filter({ exchange: "HOSE" }).exchange, "HOSE");
+  assert.equal(sanitizeV2Filter({ exchange: "hose" }).exchange, "HOSE");
+  assert.equal(sanitizeV2Filter({ exchange: "UPCOM" }).exchange, "UPCOM");
+  assert.equal(sanitizeV2Filter({ exchange: "upcom" }).exchange, "UPCOM");
+  assert.equal(sanitizeV2Filter({ exchange: "" }).exchange, null);
+  assert.equal(sanitizeV2Filter({ exchange: null }).exchange, null);
+
+  const storage = new MemoryStorage();
+  storage.setItem(
+    APP_STORAGE_KEY,
+    JSON.stringify({
+      version: APP_STORAGE_SCHEMA_VERSION,
+      v2Filter: { preset: "standard_retail", exchange: "HNX" },
+    }),
+  );
+  const loaded = loadAppState(storage);
+  assert.equal(loaded.v2Filter.exchange, null);
 });
 

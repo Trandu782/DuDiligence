@@ -7,7 +7,8 @@ from datetime import date, datetime
 import pytest
 
 from data.calendar import VIETNAM_UTC_OFFSET
-from data.v2.intraday.schemas import RawIntradayIndexQuote, RawIntradayQuote
+from data.v2.intraday.blocks import compute_analytics_blocks
+from data.v2.intraday.schemas import IntradayQuote, RawIntradayIndexQuote, RawIntradayQuote
 from data.v2.intraday.snapshot_store import IntradaySnapshotStore
 from data.v2.intraday.stream_pure import (
     build_intraday_index_quote,
@@ -178,12 +179,11 @@ def test_reduce_snapshot_immutability_blocks_and_settlement() -> None:
     assert snap1.blocks.sector_summary[0].ticker_count == 2
     assert snap1.blocks.sector_summary[0].avg_change_pct == pytest.approx(3.5)
 
-    # Verify per-exchange rollups always include canonical keys
-    assert set(snap1.blocks.by_exchange.keys()) == {"HOSE", "HNX", "UPCOM"}
+    # Verify per-exchange rollups always include canonical keys (HOSE and UPCOM only)
+    assert set(snap1.blocks.by_exchange.keys()) == {"HOSE", "UPCOM"}
     assert snap1.blocks.by_exchange["HOSE"].breadth.total_tickers == 3
     assert snap1.blocks.by_exchange["HOSE"].liquidity.total_volume == 150_000
     assert snap1.blocks.by_exchange["HOSE"].foreign_flow.net_volume == 10_000
-    assert snap1.blocks.by_exchange["HNX"].breadth.total_tickers == 0
     assert snap1.blocks.by_exchange["UPCOM"].breadth.total_tickers == 0
 
     # Transition to CLOSED (14:46 ICT) with partial update: previous snapshot remains untouched.
@@ -407,23 +407,19 @@ def test_by_exchange_normalizes_hsx_and_upcom_aliases() -> None:
         None, raw_batch, universe, _ict(2026, 11, 25, 10, 0), "CONTINUOUS_AM", provider_used="vps"
     )
     by_ex = snap.blocks.by_exchange
-    assert set(by_ex.keys()) == {"HOSE", "HNX", "UPCOM"}
+    assert set(by_ex.keys()) == {"HOSE", "UPCOM"}
 
+    # HSX and legacy HNX quotes both roll into HOSE
     hose = by_ex["HOSE"]
-    assert hose.breadth.total_tickers == 2
+    assert hose.breadth.total_tickers == 3
     assert hose.breadth.advancers == 1
     assert hose.breadth.decliners == 1
-    assert hose.liquidity.total_volume == 3_000
-    assert hose.liquidity.total_value == 48_500_000.0
+    assert hose.breadth.unchanged == 1
+    assert hose.liquidity.total_volume == 3_500
+    assert hose.liquidity.total_value == 63_500_000.0
     assert hose.foreign_flow.buy_volume == 200
     assert hose.foreign_flow.sell_volume == 150
     assert hose.foreign_flow.net_volume == 50
-
-    hnx = by_ex["HNX"]
-    assert hnx.breadth.total_tickers == 1
-    assert hnx.breadth.unchanged == 1
-    assert hnx.liquidity.total_volume == 500
-    assert hnx.liquidity.total_value == 15_000_000.0
 
     upcom = by_ex["UPCOM"]
     assert upcom.breadth.total_tickers == 2
@@ -446,6 +442,67 @@ def test_by_exchange_normalizes_hsx_and_upcom_aliases() -> None:
     assert sum(b.foreign_flow.net_volume for b in by_ex.values()) == (
         snap.blocks.foreign_flow.net_volume
     )
+
+
+def test_compute_analytics_blocks_rolls_stray_hnx_quote_into_hose() -> None:
+    """Direct compute_analytics_blocks emits only HOSE/UPCOM and rolls stray HNX into HOSE."""
+    now = _ict(2026, 12, 28, 10, 0)
+    quotes = {
+        "VCB": IntradayQuote(
+            symbol="VCB",
+            exchange="HOSE",
+            sector="Banks",
+            ref_price=50_000,
+            ceiling_price=53_500,
+            floor_price=46_500,
+            last_price=51_000,
+            effective_price=51_000,
+            change=1_000,
+            change_pct=2.0,
+            matched_volume=100,
+            total_volume=1_000,
+            total_value=51_000_000.0,
+            high_price=51_500,
+            low_price=50_000,
+            avg_price=51_000,
+            foreign_buy_vol=200,
+            foreign_sell_vol=50,
+            foreign_net_vol=150,
+            is_provisional=True,
+            updated_at=now,
+        ),
+        "PVS": IntradayQuote(
+            symbol="PVS",
+            exchange="HNX",
+            sector="Oil & Gas",
+            ref_price=40_000,
+            ceiling_price=42_800,
+            floor_price=37_200,
+            last_price=41_000,
+            effective_price=41_000,
+            change=1_000,
+            change_pct=2.5,
+            matched_volume=50,
+            total_volume=500,
+            total_value=20_500_000.0,
+            high_price=41_200,
+            low_price=40_000,
+            avg_price=41_000,
+            foreign_buy_vol=100,
+            foreign_sell_vol=50,
+            foreign_net_vol=50,
+            is_provisional=True,
+            updated_at=now,
+        ),
+    }
+    blocks = compute_analytics_blocks(quotes)
+    assert set(blocks.by_exchange.keys()) == {"HOSE", "UPCOM"}
+    assert blocks.by_exchange["HOSE"].breadth.total_tickers == 2
+    assert blocks.by_exchange["HOSE"].breadth.advancers == 2
+    assert blocks.by_exchange["HOSE"].liquidity.total_volume == 1_500
+    assert blocks.by_exchange["HOSE"].liquidity.total_value == 71_500_000.0
+    assert blocks.by_exchange["HOSE"].foreign_flow.net_volume == 200
+    assert blocks.by_exchange["UPCOM"].breadth.total_tickers == 0
 
 
 def test_reduce_snapshot_orders_indices_and_retains_on_failure() -> None:

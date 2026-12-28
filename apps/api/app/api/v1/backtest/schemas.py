@@ -44,7 +44,7 @@ class BacktestOptionsResponse(BaseModel):
     defaults: BacktestDefaults
     beta_universe: str = Field(
         default="all",
-        description="Universe scope for backtesting (all HOSE/HNX/UPCoM symbols).",
+        description="Universe scope for backtesting (all HOSE/UPCoM symbols).",
     )
     max_stocks: int
 

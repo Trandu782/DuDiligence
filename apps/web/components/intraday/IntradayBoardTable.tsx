@@ -30,6 +30,7 @@ import {
   formatVndPrice,
   getPriceTone,
   indexIntradayQuotes,
+  sanitizeBoardExchangeFilter,
   type BoardSortField,
   type IntradayQuote,
   type QuoteFlashDirection,
@@ -341,6 +342,18 @@ export const IntradayBoardTable = memo(function IntradayBoardTable({
     return ["ALL", ...Array.from(set).sort()];
   }, [indexedItems]);
 
+  const effectiveExchange = useMemo(
+    () => sanitizeBoardExchangeFilter(exchange, exchanges),
+    [exchange, exchanges],
+  );
+
+  // Reset stale exchange filter (e.g. legacy "HNX") when not present in active boards
+  useEffect(() => {
+    if (items.length > 0 && effectiveExchange !== exchange) {
+      onExchangeChange(effectiveExchange);
+    }
+  }, [items.length, exchange, effectiveExchange, onExchangeChange]);
+
   const sectorNames = useMemo(() => {
     const set = new Set<string>(sectors.map((s) => s.sector));
     for (const q of items) {
@@ -354,11 +367,11 @@ export const IntradayBoardTable = memo(function IntradayBoardTable({
       filterAndSortIndexedBoardItems(indexedItems, {
         search: deferredSearch,
         sector: selectedSector,
-        exchange,
+        exchange: effectiveExchange,
         sortBy,
         sortDir,
       }),
-    [indexedItems, deferredSearch, selectedSector, exchange, sortBy, sortDir],
+    [indexedItems, deferredSearch, selectedSector, effectiveExchange, sortBy, sortDir],
   );
 
   // Track scroll container height for accurate virtualization window
@@ -394,7 +407,7 @@ export const IntradayBoardTable = memo(function IntradayBoardTable({
       scrollContainerRef.current.scrollTop = 0;
     }
     setScrollTop(0);
-  }, [deferredSearch, selectedSector, exchange, sortBy, sortDir]);
+  }, [deferredSearch, selectedSector, effectiveExchange, sortBy, sortDir]);
 
   const handleScroll = useCallback(() => {
     if (rafRef.current !== null) return;
@@ -448,7 +461,7 @@ export const IntradayBoardTable = memo(function IntradayBoardTable({
             </label>
             <select
               id="intraday-exchange-filter"
-              value={exchange}
+              value={effectiveExchange}
               onChange={(e) => onExchangeChange(e.target.value)}
               className={`${selectClass} h-11 md:h-8 w-full md:w-auto text-base md:text-xs`}
             >

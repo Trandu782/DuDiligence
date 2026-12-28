@@ -5,7 +5,14 @@ from __future__ import annotations
 from datetime import date
 
 from data.v2.schemas import SectorMap, SymbolMaster
-from data.v2.universe import build_universe, is_tradable_stock, validate_vn30_subset
+from data.v2.universe import (
+    TRADABLE_EXCHANGES,
+    build_universe,
+    exclusion_reason,
+    is_tradable_stock,
+    normalize_exchange,
+    validate_vn30_subset,
+)
 
 AS_OF = date(2025, 12, 31)
 
@@ -38,10 +45,17 @@ def _sector(ticker: str, name: str) -> SectorMap:
 
 
 def test_is_tradable_stock_filters_exchanges_and_types() -> None:
+    assert set(TRADABLE_EXCHANGES) == {"HOSE", "UPCOM"}
     assert is_tradable_stock("HOSE", "s")
     assert is_tradable_stock("upcom", None)
+    # Legacy HNX/HSX exchange codes normalize to HOSE post-Circular 139/2025/TT-BTC.
+    assert normalize_exchange("HNX") == "HOSE"
+    assert normalize_exchange("hnx") == "HOSE"
+    assert normalize_exchange("HSX") == "HOSE"
     assert is_tradable_stock("HNX", "stock")
+    assert is_tradable_stock("HSX", "s")
     assert not is_tradable_stock("GB", "s")  # government-bond board
+    assert exclusion_reason("GB", "s") == "exchange GB is not HOSE/UPCoM"
     assert not is_tradable_stock("VNF", "f")
     assert not is_tradable_stock("HOSE", "etf")
     assert not is_tradable_stock("HOSE", "fund")
@@ -73,7 +87,7 @@ def test_build_universe_keeps_stocks_and_reports_gaps_and_exclusions() -> None:
     excluded = {ticker for ticker, _reason in built.excluded}
     assert excluded == {"ETF1", "GB05"}
     exchanges = {record.ticker: record.exchange for record in built.master}
-    assert exchanges["KBSONLY"] == "HNX"
+    assert exchanges["KBSONLY"] == "HOSE"
     assert all(record.data_as_of == AS_OF for record in built.master)
 
 

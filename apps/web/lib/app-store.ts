@@ -76,7 +76,7 @@ export interface UniverseFilterState {
   sectors: string[];
   /** Selected index chips ("VN30" / "VN100"). */
   indexes: string[];
-  /** Optional single exchange facet (HOSE/HNX/UPCOM), or null. */
+  /** Optional single exchange facet (HOSE/UPCOM), or null. */
   exchange: string | null;
   /** Benchmark code for the Sector tab ("VNINDEX" / "VN30" / "VN100"). */
   benchmark: string;
@@ -355,11 +355,13 @@ export function sanitizeV2Filter(value: unknown): UniverseFilterState {
           value.capPercent <= 100
         ? value.capPercent
         : DEFAULT_V2_FILTER.capPercent;
+  const rawExchange = typeof value.exchange === "string" ? value.exchange.trim().toUpperCase() : "";
+  const exchange = rawExchange === "HOSE" || rawExchange === "UPCOM" ? rawExchange : null;
   return {
     preset: isLiquidityPresetId(value.preset) ? value.preset : DEFAULT_V2_FILTER.preset,
     sectors: isStringArray(value.sectors) ? [...value.sectors] : [],
     indexes: isStringArray(value.indexes) ? [...value.indexes] : [],
-    exchange: typeof value.exchange === "string" ? value.exchange : null,
+    exchange,
     benchmark:
       typeof value.benchmark === "string" && value.benchmark
         ? value.benchmark

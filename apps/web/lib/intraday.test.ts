@@ -23,6 +23,7 @@ import {
   getPriceTone,
   indexIntradayQuotes,
   isIntradayBetaEnabled,
+  sanitizeBoardExchangeFilter,
   sanitizeVisibleIndices,
   selectIntradayHeatmapItems,
   shouldAutoPoll,
@@ -190,7 +191,7 @@ test("filterAndSortBoardItems filters by search/sector/exchange and sorts cleanl
     }),
     makeQuote({
       symbol: "PVS",
-      exchange: "HNX",
+      exchange: "UPCOM",
       sector: "Oil & Gas",
       change_pct: 3.1,
       total_value: 20_600_000_000,
@@ -309,7 +310,7 @@ test("filterAndSortIndexedBoardItems uses word-prefix matching for sector and co
     }),
     makeQuote({
       symbol: "PVS",
-      exchange: "HNX",
+      exchange: "HOSE",
       sector: "Oil & Gas",
       company_name: "PetroVietnam Technical Services",
       total_value: 60_000,
@@ -420,6 +421,12 @@ test("index formatters, flash detection, and visible index sanitization", () => 
     "UPCOMINDEX",
   ]);
   assert.deepEqual(sanitizeVisibleIndices(["HNXINDEX"]), ["VNINDEX", "VN30"]);
+
+  assert.equal(sanitizeBoardExchangeFilter("ALL", ["ALL", "HOSE", "UPCOM"]), "ALL");
+  assert.equal(sanitizeBoardExchangeFilter("HOSE", ["ALL", "HOSE", "UPCOM"]), "HOSE");
+  assert.equal(sanitizeBoardExchangeFilter("upcom", ["ALL", "HOSE", "UPCOM"]), "UPCOM");
+  assert.equal(sanitizeBoardExchangeFilter("HNX", ["ALL", "HOSE", "UPCOM"]), "ALL");
+  assert.equal(sanitizeBoardExchangeFilter("hnx", ["ALL", "HOSE", "UPCOM"]), "ALL");
 
   const makeIdx = (code: string, value: number): IntradayIndexQuote => ({
     code,

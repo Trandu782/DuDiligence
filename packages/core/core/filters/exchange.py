@@ -14,14 +14,14 @@ class ExchangeParams(BaseModel):
 
     exchange: str = Field(
         default="HOSE",
-        description="Exchange to keep: HOSE, HNX or UPCOM.",
+        description="Exchange to keep: HOSE or UPCOM.",
     )
 
 
 @universe_filters.register(
     id="exchange",
     name="Exchange",
-    description="Keep only symbols listed on the selected exchange (HOSE, HNX or UPCOM).",
+    description="Keep only symbols listed on the selected exchange (HOSE or UPCOM).",
     parameter_schema=ExchangeParams,
 )
 class ExchangeFilter:

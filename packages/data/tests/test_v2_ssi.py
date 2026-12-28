@@ -227,6 +227,44 @@ def test_merge_symbol_master_prefers_ssi_exchange_then_kbs() -> None:
     assert {row.source for row in merged} == {MERGED_SOURCE}
 
 
+def test_merge_symbol_master_normalizes_hnx_and_hsx_to_hose() -> None:
+    ssi = [
+        SymbolMaster(
+            ticker="PVS",
+            exchange="HNX",
+            name="PetroVietnam Technical Services",
+            security_type="s",
+            source="ssi_statistics",
+        ),
+        SymbolMaster(
+            ticker="SSI_ONLY_HNX",
+            exchange="hnx",
+            name=None,
+            security_type="s",
+            source="ssi_statistics",
+        ),
+        SymbolMaster(
+            ticker="HSX_ONLY",
+            exchange="HSX",
+            name=None,
+            security_type="s",
+            source="ssi_statistics",
+        ),
+    ]
+    kbs = [
+        SymbolInfo(code="PVS", exchange="HNX", name="PVS", type="stock", source="kbs"),
+        SymbolInfo(code="SHS", exchange="hnx", name="SHS", type="stock", source="kbs"),
+        SymbolInfo(code="ACV", exchange="UPCOM", name="ACV", type="stock", source="kbs"),
+    ]
+    merged = merge_symbol_master(ssi, kbs)
+    by_ticker = {row.ticker: row for row in merged}
+    assert by_ticker["PVS"].exchange == "HOSE"
+    assert by_ticker["SHS"].exchange == "HOSE"
+    assert by_ticker["SSI_ONLY_HNX"].exchange == "HOSE"
+    assert by_ticker["HSX_ONLY"].exchange == "HOSE"
+    assert by_ticker["ACV"].exchange == "UPCOM"
+
+
 def _bar(day: date, close: float, close_raw: float) -> AdjustedOHLCV:
     return AdjustedOHLCV(
         date=day,

@@ -23,6 +23,20 @@ from data.v2.schemas import SymbolMaster
 MERGED_SOURCE = "ssi_statistics+kbs"
 
 
+def normalize_exchange(value: str | None) -> str:
+    """Return canonical uppercase exchange code, mapping ``HNX``/``HSX`` to ``HOSE``.
+
+    Under Circular 139/2025/TT-BTC (effective 2026-12-28), HNX-listed equities
+    migrated to HOSE. Coercing ``HNX`` and ``HSX`` to ``HOSE`` when building or
+    merging the active symbol master keeps the active universe clean even if a
+    provider temporarily lags in updating its exchange label.
+    """
+    board = (value or "").strip().upper()
+    if board in {"HNX", "HSX"}:
+        return "HOSE"
+    return board
+
+
 def merge_symbol_master(
     ssi: Sequence[SymbolMaster],
     kbs: Iterable[SymbolInfo],
@@ -36,7 +50,8 @@ def merge_symbol_master(
     Returns:
         One :class:`SymbolMaster` per ticker found on either side, sorted by
         ticker. SSI's ``exchange``/``name`` win when present; otherwise KBS fills
-        them. Every record's ``source`` is :data:`MERGED_SOURCE`.
+        them. Legacy ``HNX`` and ``HSX`` labels are normalized to ``HOSE``.
+        Every record's ``source`` is :data:`MERGED_SOURCE`.
     """
     ssi_by_ticker: dict[str, SymbolMaster] = {}
     for row in ssi:
@@ -54,7 +69,7 @@ def merge_symbol_master(
         name = (ssi_row.name if ssi_row and ssi_row.name else info.name) or None
         merged[code] = SymbolMaster(
             ticker=code,
-            exchange=exchange.strip().upper(),
+            exchange=normalize_exchange(exchange),
             name=name,
             security_type=info.type or (ssi_row.security_type if ssi_row else None),
             source=MERGED_SOURCE,
@@ -67,7 +82,7 @@ def merge_symbol_master(
             code,
             SymbolMaster(
                 ticker=code,
-                exchange=ssi_row.exchange,
+                exchange=normalize_exchange(ssi_row.exchange),
                 name=ssi_row.name,
                 security_type=ssi_row.security_type,
                 source=MERGED_SOURCE,
@@ -76,4 +91,4 @@ def merge_symbol_master(
     return [merged[code] for code in sorted(merged)]
 
 
-__all__ = ["MERGED_SOURCE", "merge_symbol_master"]
+__all__ = ["MERGED_SOURCE", "merge_symbol_master", "normalize_exchange"]

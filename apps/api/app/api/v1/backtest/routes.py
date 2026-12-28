@@ -1,4 +1,4 @@
-"""FastAPI routes for out-of-sample backtesting across HOSE, HNX, and UPCoM stocks."""
+"""FastAPI routes for out-of-sample backtesting across HOSE and UPCoM stocks."""
 
 from __future__ import annotations
 
@@ -86,7 +86,7 @@ def _validate_known_symbols_and_as_of(
             status_code=422,
             detail=(
                 f"Unknown ticker symbol(s): {', '.join(missing)}. "
-                "Pick valid HOSE, HNX, or UPCoM stocks from the universe."
+                "Pick valid HOSE or UPCoM stocks from the universe."
             ),
         )
     with get_context().session_factory() as session:
@@ -229,7 +229,7 @@ def _map_series(s: BacktestSeries) -> BacktestSeriesResponse:
 
 @router.get("/backtest/options", response_model=BacktestOptionsResponse)
 def get_backtest_options(response: Response) -> BacktestOptionsResponse:
-    """Out-of-sample backtesting across HOSE, HNX, and UPCoM stocks (up to max_stocks)."""
+    """Out-of-sample backtesting across HOSE and UPCoM stocks (up to max_stocks)."""
     response.headers["Cache-Control"] = _OPTIONS_CACHE_CONTROL
     settings = Settings()
     methods = [
@@ -265,7 +265,7 @@ def run_backtest_endpoint(
     request: BacktestRequest,
     service: Annotated[DataService, Depends(get_data_service)],
 ) -> BacktestResponse | BootstrapResponse:
-    """Out-of-sample backtesting across HOSE, HNX, and UPCoM stocks (up to max_stocks)."""
+    """Out-of-sample backtesting across HOSE and UPCoM stocks (up to max_stocks)."""
     if request.start > request.end:
         raise HTTPException(status_code=422, detail="start must not be after end.")
 

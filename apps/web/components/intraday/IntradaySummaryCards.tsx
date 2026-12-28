@@ -14,9 +14,8 @@ import {
   type LiquidityBlock,
 } from "@/lib/intraday";
 
-const EXCHANGES: ReadonlyArray<{ key: "HOSE" | "HNX" | "UPCOM"; label: string }> = [
+const EXCHANGES: ReadonlyArray<{ key: "HOSE" | "UPCOM"; label: string }> = [
   { key: "HOSE", label: "HOSE" },
-  { key: "HNX", label: "HNX" },
   { key: "UPCOM", label: "UPCoM" },
 ];
 
