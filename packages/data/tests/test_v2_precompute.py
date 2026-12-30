@@ -17,7 +17,7 @@ from data.calendar import VIETNAM_UTC_OFFSET
 from data.db.base import create_all, create_engine_for, create_session_factory, session_scope
 from data.db.models import V2Progress
 from data.db.repositories import SqlIndexRepository
-from data.errors import NetworkError
+from data.errors import DataValidationError, NetworkError, ProviderTimeoutError
 from data.http import HttpResponse
 from data.models import PriceBar
 from data.offline import StaticHttpClient
@@ -1801,6 +1801,167 @@ def test_prepare_bars_uses_date_aware_limit_for_migrated_hnx_ticker(
     prepared, basis = service._prepare_bars("HOSE", raw_bars, ticker="PVS")
     assert basis == "raw"
     assert [bar.close for bar in prepared] == [100.0, 100.0, 109.5, 109.5]
+
+
+def test_kbs_symbol_master_timeout_falls_back_to_ssi_only(
+    factory: sessionmaker[Session], caplog: pytest.LogCaptureFixture
+) -> None:
+    """A KBS symbol-master timeout warns and merges SSI master cleanly without failing."""
+    fake = _fake()
+
+    def _kbs_timeout() -> list[SymbolMaster]:
+        raise ProviderTimeoutError("timeout: timed out", provider="kbs")
+
+    sources = replace(fake.to_sources(), kbs_symbol_master=_kbs_timeout)
+    service = _service(factory, sources, _Clock(AS_OF))
+
+    with caplog.at_level(logging.WARNING, logger="data.v2.precompute"):
+        report = service.run(mode="incremental", start=START)
+
+    assert report.ok, report
+    master_step = next(step for step in report.steps if step.name == "ticker_master")
+    assert master_step.ok
+    assert master_step.processed == 3
+    assert "kbs master skipped" in (master_step.message or "")
+    assert "kbs" in caplog.text
+    with session_scope(factory) as session:
+        tickers = {record.ticker for record in V2Store(session).list_ticker_master()}
+    assert tickers == {"VCB", "FPT", "XYZ"}
+
+
+def test_index_members_timeout_reuses_cached_membership_on_incremental(
+    factory: sessionmaker[Session], caplog: pytest.LogCaptureFixture
+) -> None:
+    """On incremental runs with cached membership, a KBS timeout reuses stored rows."""
+    fake = _fake()
+    clock = _Clock(AS_OF)
+    assert _service(factory, fake.to_sources(), clock).run(mode="full", start=START).ok
+
+    def _members_timeout(code: str) -> IndexConstituents:
+        raise ProviderTimeoutError("timeout: timed out", provider="kbs")
+
+    sources = replace(fake.to_sources(), index_members=_members_timeout)
+    service = _service(factory, sources, clock)
+
+    with caplog.at_level(logging.WARNING, logger="data.v2.precompute"):
+        report = service.run(mode="incremental", start=START)
+
+    assert report.ok, report
+    step = next(step for step in report.steps if step.name == "index_membership")
+    assert step.ok
+    assert step.processed == 0
+    assert "reused cached index membership" in (step.message or "")
+    assert "kbs" in (step.message or "")
+    assert "kbs" in caplog.text
+    with session_scope(factory) as session:
+        store = V2Store(session)
+        assert store.get_membership("VN30") == ["VCB"]
+        assert store.get_membership("VN100") == ["FPT", "VCB"]
+
+
+@pytest.mark.parametrize("mode", ["full", "incremental"])
+def test_index_members_timeout_fails_on_full_or_empty_db(
+    factory: sessionmaker[Session], mode: str
+) -> None:
+    """A KBS membership timeout fails on full runs or when the DB has no cached membership."""
+    fake = _fake()
+    clock = _Clock(AS_OF)
+    if mode == "full":
+        # Even with cached rows, a full run must fail strictly.
+        assert _service(factory, fake.to_sources(), clock).run(mode="full", start=START).ok
+
+    def _members_timeout(code: str) -> IndexConstituents:
+        raise ProviderTimeoutError("timeout: timed out", provider="kbs")
+
+    sources = replace(fake.to_sources(), index_members=_members_timeout)
+    report = _service(factory, sources, clock).run(mode=mode, start=START)
+
+    step = next(step for step in report.steps if step.name == "index_membership")
+    assert not step.ok
+    assert "kbs" in (step.message or "")
+    assert not report.ok
+
+
+def test_ssi_symbol_master_timeout_reuses_cached_master_on_incremental(
+    factory: sessionmaker[Session], caplog: pytest.LogCaptureFixture
+) -> None:
+    """On incremental runs with cached master + sectors, SSI timeout reuses stored rows."""
+    fake = _fake()
+    clock = _Clock(AS_OF)
+    assert _service(factory, fake.to_sources(), clock).run(mode="full", start=START).ok
+
+    def _ssi_timeout() -> list[SymbolMaster]:
+        raise ProviderTimeoutError("timeout: timed out", provider="ssi_statistics")
+
+    sources = replace(fake.to_sources(), ssi_symbol_master=_ssi_timeout)
+    service = _service(factory, sources, clock)
+
+    with caplog.at_level(logging.WARNING, logger="data.v2.precompute"):
+        report = service.run(mode="incremental", start=START)
+
+    assert report.ok, report
+    step = next(step for step in report.steps if step.name == "ticker_master")
+    assert step.ok
+    assert step.processed == 0
+    assert "reused cached ticker master" in (step.message or "")
+    assert "ssi_statistics" in (step.message or "")
+    assert "ssi_statistics" in caplog.text
+    with session_scope(factory) as session:
+        store = V2Store(session)
+        assert {r.ticker for r in store.list_ticker_master()} == {"VCB", "FPT", "XYZ"}
+        assert len(store.list_sectors()) == 2
+
+
+@pytest.mark.parametrize("mode", ["full", "incremental"])
+def test_ssi_symbol_master_timeout_fails_on_full_or_empty_db(
+    factory: sessionmaker[Session], mode: str
+) -> None:
+    """An SSI symbol-master timeout fails on full runs or when the DB has no cached master."""
+    fake = _fake()
+    clock = _Clock(AS_OF)
+    if mode == "full":
+        assert _service(factory, fake.to_sources(), clock).run(mode="full", start=START).ok
+
+    def _ssi_timeout() -> list[SymbolMaster]:
+        raise ProviderTimeoutError("timeout: timed out", provider="ssi_statistics")
+
+    sources = replace(fake.to_sources(), ssi_symbol_master=_ssi_timeout)
+    report = _service(factory, sources, clock).run(mode=mode, start=START)
+
+    step = next(step for step in report.steps if step.name == "ticker_master")
+    assert not step.ok
+    assert "ssi_statistics" in (step.message or "")
+    assert not report.ok
+
+
+def test_validation_errors_still_fail_loudly_on_incremental(
+    factory: sessionmaker[Session],
+) -> None:
+    """Non-ProviderError DataErrors and VN30-subset violations must fail even incrementally."""
+    fake = _fake()
+    clock = _Clock(AS_OF)
+    assert _service(factory, fake.to_sources(), clock).run(mode="full", start=START).ok
+
+    # VN30 not subset of VN100 on incremental mode still fails loudly.
+    fake.vn30 = ["AAA"]
+    report = _service(factory, fake.to_sources(), clock).run(mode="incremental", start=START)
+    membership = next(step for step in report.steps if step.name == "index_membership")
+    assert not membership.ok
+    assert "not a subset of VN100" in (membership.message or "")
+    assert not report.ok
+
+    # DataValidationError from kbs_symbol_master is not swallowed as a provider outage.
+    fake.vn30 = ["VCB"]
+
+    def _bad_kbs() -> list[SymbolMaster]:
+        raise DataValidationError("corrupt master payload")
+
+    sources = replace(fake.to_sources(), kbs_symbol_master=_bad_kbs)
+    report2 = _service(factory, sources, clock).run(mode="incremental", start=START)
+    master = next(step for step in report2.steps if step.name == "ticker_master")
+    assert not master.ok
+    assert "corrupt master payload" in (master.message or "")
+    assert not report2.ok
 
 
 

@@ -61,7 +61,7 @@ from data.calendar import (
 from data.db.base import session_scope
 from data.db.models import utcnow
 from data.db.repositories import SqlIndexRepository
-from data.errors import DataError, EmptyResultError
+from data.errors import DataError, EmptyResultError, ProviderError
 from data.models import PriceBar
 from data.v2.adjustment import adjust_price_gaps
 from data.v2.adjustment_quality import (
@@ -157,6 +157,13 @@ class _ProfileSyncResult:
 def _timed(step: StepResult, started: float) -> StepResult:
     """Return ``step`` with ``elapsed_seconds`` populated from ``started``."""
     return step.model_copy(update={"elapsed_seconds": round(time.perf_counter() - started, 3)})
+
+
+def _format_error(exc: DataError) -> str:
+    """Return an error string that surfaces ``exc.provider`` for provider failures."""
+    if isinstance(exc, ProviderError) and exc.provider:
+        return f"{exc.provider}: {exc}"
+    return str(exc)
 
 
 @dataclass(frozen=True)
@@ -413,7 +420,7 @@ class V2PrecomputeService:
         report = PrecomputeReport(mode=mode, as_of=target, started_at=utcnow())
 
         t0 = time.perf_counter()
-        master_step, built = self._build_master(target)
+        master_step, built = self._build_master(target, mode=mode)
         report.steps.append(_timed(master_step, t0))
         if built is not None:
             report.coverage = CoverageSummary(
@@ -422,7 +429,7 @@ class V2PrecomputeService:
                 missing_tickers=built.missing_sector,
             )
         t0 = time.perf_counter()
-        report.steps.append(_timed(self._sync_membership(target), t0))
+        report.steps.append(_timed(self._sync_membership(target, mode=mode), t0))
         t0 = time.perf_counter()
         report.steps.append(_timed(self._sync_benchmarks(target, mode=mode, start=fetch_start), t0))
         if as_of is None:
@@ -611,14 +618,56 @@ class V2PrecomputeService:
         return latest
 
     # -- step 1: ticker master / sectors ----------------------------------
-    def _build_master(self, target: date) -> tuple[StepResult, UniverseBuild | None]:
+    def _build_master(
+        self, target: date, *, mode: str = "incremental"
+    ) -> tuple[StepResult, UniverseBuild | None]:
         try:
             ssi_master = self._sources.ssi_symbol_master()
-            kbs_master = self._sources.kbs_symbol_master()
             sectors = self._sources.sectors()
+        except ProviderError as exc:
+            if mode == "incremental":
+                with session_scope(self._session_factory) as session:
+                    store = V2Store(session)
+                    has_cached = (
+                        store.count_ticker_master() > 0 and len(store.list_sectors()) > 0
+                    )
+                if has_cached:
+                    self._log.warning(
+                        "ticker master unavailable (%s); reusing cached ticker master",
+                        _format_error(exc),
+                    )
+                    return (
+                        StepResult(
+                            name="ticker_master",
+                            ok=True,
+                            processed=0,
+                            message=(
+                                f"reused cached ticker master after {exc.provider} error: {exc}"
+                            ),
+                        ),
+                        None,
+                    )
+            self._log.error("ticker master failed: %s", _format_error(exc))
+            return StepResult(name="ticker_master", ok=False, message=_format_error(exc)), None
         except DataError as exc:
             self._log.error("ticker master failed: %s", exc)
             return StepResult(name="ticker_master", ok=False, message=str(exc)), None
+
+        kbs_skipped = False
+        try:
+            kbs_master = self._sources.kbs_symbol_master()
+        except ProviderError as exc:
+            self._log.warning(
+                "kbs symbol master unavailable (%s: %s); proceeding with SSI master only",
+                exc.provider,
+                exc,
+            )
+            kbs_master = []
+            kbs_skipped = True
+        except DataError as exc:
+            self._log.error("ticker master failed: %s", exc)
+            return StepResult(name="ticker_master", ok=False, message=str(exc)), None
+
         built = build_universe(ssi_master, kbs_master, sectors, as_of=target)
         with session_scope(self._session_factory) as session:
             store = V2Store(session)
@@ -637,16 +686,40 @@ class V2PrecomputeService:
                 ", ".join(f"{ticker} ({reason})" for ticker, reason in built.excluded[:50]),
             )
         message = f"{len(built.missing_sector)} without sector; {len(built.excluded)} excluded"
+        if kbs_skipped:
+            message = f"kbs master skipped (provider error); merged SSI only; {message}"
         return (
             StepResult(name="ticker_master", ok=True, processed=len(built.master), message=message),
             built,
         )
 
     # -- step 2: VN30 / VN100 membership ----------------------------------
-    def _sync_membership(self, target: date) -> StepResult:
+    def _sync_membership(self, target: date, *, mode: str = "incremental") -> StepResult:
         try:
             vn30 = self._sources.index_members("VN30")
             vn100 = self._sources.index_members("VN100")
+        except ProviderError as exc:
+            if mode == "incremental":
+                with session_scope(self._session_factory) as session:
+                    store = V2Store(session)
+                    has_cached = bool(store.get_membership("VN30")) and bool(
+                        store.get_membership("VN100")
+                    )
+                if has_cached:
+                    self._log.warning(
+                        "index membership unavailable (%s); reusing cached index membership",
+                        _format_error(exc),
+                    )
+                    return StepResult(
+                        name="index_membership",
+                        ok=True,
+                        processed=0,
+                        message=(
+                            f"reused cached index membership after {exc.provider} error: {exc}"
+                        ),
+                    )
+            self._log.error("index membership failed: %s", _format_error(exc))
+            return StepResult(name="index_membership", ok=False, message=_format_error(exc))
         except DataError as exc:
             self._log.error("index membership failed: %s", exc)
             return StepResult(name="index_membership", ok=False, message=str(exc))
@@ -697,7 +770,7 @@ class V2PrecomputeService:
                 continue
             except DataError as exc:
                 failures += 1
-                self._log.warning("benchmark %s failed: %s", code, exc)
+                self._log.warning("benchmark %s failed: %s", code, _format_error(exc))
                 continue
             with session_scope(self._session_factory) as session:
                 SqlIndexRepository(session).upsert_many(
@@ -949,9 +1022,9 @@ class V2PrecomputeService:
         except EmptyResultError:
             return _PreparedPriceFetch(ticker=ticker, latest=latest, state="done")
         except DataError as exc:
-            self._log.warning("prices %s failed: %s", ticker, exc)
+            self._log.warning("prices %s failed: %s", ticker, _format_error(exc))
             return _PreparedPriceFetch(
-                ticker=ticker, latest=latest, state="failed", error=str(exc)[:1000]
+                ticker=ticker, latest=latest, state="failed", error=_format_error(exc)[:1000]
             )
         rebased = False
         if overlap_end is not None:
@@ -959,9 +1032,14 @@ class V2PrecomputeService:
                 try:
                     bars = self._sources.stock_bars(ticker, start, target)
                 except DataError as exc:
-                    self._log.warning("prices %s re-base refetch failed: %s", ticker, exc)
+                    self._log.warning(
+                        "prices %s re-base refetch failed: %s", ticker, _format_error(exc)
+                    )
                     return _PreparedPriceFetch(
-                        ticker=ticker, latest=latest, state="failed", error=str(exc)[:1000]
+                        ticker=ticker,
+                        latest=latest,
+                        state="failed",
+                        error=_format_error(exc)[:1000],
                     )
                 rebased = True
                 self._log.info("prices %s re-based; full history refreshed", ticker)
@@ -1517,8 +1595,10 @@ class V2PrecomputeService:
                     continue
                 except DataError as exc:
                     failures += 1
-                    self._record_progress(ticker, "ratios", "failed", error=str(exc)[:1000])
-                    self._log.warning("ratios %s failed: %s", ticker, exc)
+                    self._record_progress(
+                        ticker, "ratios", "failed", error=_format_error(exc)[:1000]
+                    )
+                    self._log.warning("ratios %s failed: %s", ticker, _format_error(exc))
                     continue
                 sector = sector_by_ticker.get(ticker.upper())
                 group = ratio_group_for(sector)
